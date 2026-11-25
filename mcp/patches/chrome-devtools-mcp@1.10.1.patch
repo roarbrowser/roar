@@ -163,16 +163,19 @@ index 4ce7cbe2643e643e105b8ae102e7f346b2110301..7fe86bbbdf0303f355ca2184f810b398
      const target = targetManager.createTarget('main', '', 'frame', // eslint-disable-line @typescript-eslint/no-explicit-any
      /* parentTarget */ null, session.id(), undefined, connection);
 diff --git a/build/src/formatters/SnapshotFormatter.js b/build/src/formatters/SnapshotFormatter.js
-index b8e684b83b475038216ccd735c50970b7b2a55c4..b5e8f111208ebf17fe1d0f1fae17057f97c4de46 100644
+index b8e684b83b475038216ccd735c50970b7b2a55c4..8346e20322c78b174ca54934eb34a9baf27bde13 100644
 --- a/build/src/formatters/SnapshotFormatter.js
 +++ b/build/src/formatters/SnapshotFormatter.js
-@@ -3,12 +3,57 @@
+@@ -3,12 +3,60 @@
   * Copyright 2025 Google LLC
   * SPDX-License-Identifier: Apache-2.0
   */
 +// Modified by Roar (https://github.com/roarbrowser/roar, mcp/patches): see the comments marked "Roar:".
 +// Roar: default text budget of a snapshot in a response, in characters (about 6k tokens).
 +export const ROAR_SNAPSHOT_MAX_CHARS = 24000;
++// Roar: page text never starts a line of its own. A reader trusts a line's uid and frame address as the browser's word.
++// Everything some reader takes for a line break is written as an escape: control characters and U+2028 and U+2029.
++const oneLine = (text) => String(text).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, c => c === '\n' ? '\\n' : c === '\r' ? '\\r' : c === '\t' ? '\\t' : `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
  export class SnapshotFormatter {
      #snapshot;
 -    constructor(snapshot) {
@@ -226,7 +229,7 @@ index b8e684b83b475038216ccd735c50970b7b2a55c4..b5e8f111208ebf17fe1d0f1fae17057f
          const chunks = [];
          const root = this.#snapshot.root;
          // Top-level content of the snapshot.
-@@ -28,6 +73,7 @@ Get a verbose snapshot to include all elements if you are interested in the sele
+@@ -28,6 +76,7 @@ Get a verbose snapshot to include all elements if you are interested in the sele
          const chunks = [];
          const attributes = this.#getAttributes(node);
          const line = ' '.repeat(depth * 2) +
@@ -234,6 +237,28 @@ index b8e684b83b475038216ccd735c50970b7b2a55c4..b5e8f111208ebf17fe1d0f1fae17057f
              attributes.join(' ') +
              (node.id === this.#snapshot.selectedElementUid
                  ? ' [selected in the DevTools Elements panel]'
+@@ -53,10 +102,10 @@ Get a verbose snapshot to include all elements if you are interested in the sele
+         if (serializedAXNodeRoot.role) {
+             attributes.push(serializedAXNodeRoot.role === 'none'
+                 ? 'ignored'
+-                : serializedAXNodeRoot.role);
++                : oneLine(serializedAXNodeRoot.role));
+         }
+         if (serializedAXNodeRoot.name) {
+-            attributes.push(`"${serializedAXNodeRoot.name}"`);
++            attributes.push(`"${oneLine(serializedAXNodeRoot.name)}"`);
+         }
+         const simpleAttrs = this.#getAttributesMap(serializedAXNodeRoot, 
+         /* excludeSpecial */ true);
+@@ -73,7 +122,7 @@ Get a verbose snapshot to include all elements if you are interested in the sele
+                 attributes.push(attr);
+             }
+             else if (typeof val === 'string' || typeof val === 'number') {
+-                attributes.push(`${attr}="${val}"`);
++                attributes.push(`${attr}="${oneLine(val)}"`);
+             }
+         }
+         return attributes;
 diff --git a/build/src/third_party/index.js b/build/src/third_party/index.js
 index 063743d3719f071e046c3fe692ec68a5bb69a6be..f75502ffe281545997d3493362fed3b63b624229 100644
 --- a/build/src/third_party/index.js
@@ -825,7 +850,7 @@ index 733dc4e1909124f8962ca6f5d9a6e4a1acd759fa..169e64ee65205d83bdbca700ea2ecb84
          };
      }
  }
-diff --git a/node_modules/chrome-devtools-mcp/build/src/utils/roarDomains.js b/build/src/utils/roarDomains.js
+diff --git a/build/src/utils/roarDomains.js b/build/src/utils/roarDomains.js
 new file mode 100644
 index 0000000000000000000000000000000000000000..da0ad7fffdb7562a9a21cfcc2f5dd41bd49a1f54
 --- /dev/null
