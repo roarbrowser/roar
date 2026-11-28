@@ -10,6 +10,7 @@
 // Chrome.
 #pragma once
 
+#include "key_passthrough.h"
 #include "agent_mark.h"
 #include "start_tab.h"
 #include "agent_queue.h"
@@ -473,7 +474,7 @@ class Controller {
   // Every list the setting held this run: a renderer launched under an older one marks its pages early (BrowserApp::
   // OnBeforeChildProcessLaunch), so OnPageStart takes the marker back from a site no longer listed.
   std::vector<std::string> key_pass_lists_;
-  double key_pass_time_ = -1;  // The native timestamp of the last such key OnKey let through to a page.
+  KeyPressLedger key_presses_;  // Each passed-through press reaches the page once (key_passthrough.h).
   bool PageTakesKey(CefRefPtr<CefBrowser> browser, int key, bool cmd, bool ctrl, bool alt, bool shift);
   std::vector<Download> downloads_;
   int next_download_ = 1;

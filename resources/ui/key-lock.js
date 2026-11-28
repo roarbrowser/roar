@@ -11,7 +11,7 @@
   if (window.__roarKeyLock || !navigator.keyboard || !window.roarQuery) return;
   window.__roarKeyLock = true;
   const kb = navigator.keyboard, lock = kb.lock.bind(kb), unlock = kb.unlock.bind(kb);
-  let locked = false, sent = false;
+  let locked = false, sent = false;  // sent: what Roar last heard; undefined makes the next report go out.
   const report = () => {
     const on = locked && !!document.fullscreenElement;
     if (on === sent) return;
@@ -28,5 +28,15 @@
     report();
     return unlock();
   };
-  document.addEventListener('fullscreenchange', report);
+  // Leaving full screen ends the lock (Chromium drops it there too); the page locks again on its next full screen.
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement) locked = false;
+    report();
+  });
+  // Back from the back/forward cache: Roar dropped this page's state when it was left, so say it again.
+  window.addEventListener('pageshow', (e) => {
+    if (!e.persisted) return;
+    sent = undefined;
+    report();
+  });
 })();

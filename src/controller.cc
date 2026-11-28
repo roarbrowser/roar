@@ -6151,10 +6151,21 @@ bool Controller::HandleQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> 
     callback->Success(StateJson());
   } else if (cmd == "test.key" && getenv("ROAR_KEY_TEST")) {
     // Test hook (tests/key_passthrough_live_test.mjs): a real ⌘<key> press in the active tab's window.
+    // presses > 1 holds the key down (repeats); noise puts a mouse move and a modifier change after each key down;
+    // pageFirst gives the page each press before the menu; bounce then sends it back to the app (platform::PostTestKey).
+    // stats: what the passthrough did so far, plus the window state and the menu log.
     std::string k = msg->GetString("key");
     Tab* t = ActiveTab();
-    if (!t || !t->window || k.size() != 1) return callback->Failure(0, "no tab window"), true;
-    platform::PostTestKey(t->window->GetWindowHandle(), k[0], int_arg("code"));
+    if (!t || !t->window) return callback->Failure(0, "no tab window"), true;
+    if (msg->GetBool("stats")) {
+      const auto& n = key_presses_;
+      return callback->Success(std::to_string(n.native) + " " + std::to_string(n.matched) + " " + std::to_string(n.forwarded) +
+                               " " + platform::TestWindowState(t->window->GetWindowHandle())),
+             true;
+    }
+    if (k.size() != 1) return callback->Failure(0, "no key"), true;
+    platform::PostTestKey(t->window->GetWindowHandle(), k[0], int_arg("code"), std::max(1, int_arg("presses")),
+                          msg->GetBool("noise"), msg->GetBool("pageFirst"), msg->GetBool("bounce"));
     callback->Success("");
   } else if (cmd == "space.switch") {
     SwitchSpace(int_arg("id"));
@@ -7569,7 +7580,7 @@ bool Controller::OnKey(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event, 
   // A remote screen viewer that holds ⌘Q, ⌘W, ⌘H and ⌘M gets them as key events (key_passthrough.h). OnMenuKey
   // keeps the app menu off this same press if the page leaves it unhandled.
   if (PageTakesKey(browser, key, cmd, ctrl, alt, shift)) {
-    key_pass_time_ = os_time;
+    key_presses_.PageGot(browser->GetIdentifier(), key, os_time, platform::Uptime());
     return false;
   }
   if (const Settings& st = State::Get().settings; DictationAllowed(st) &&
@@ -7692,6 +7703,9 @@ bool Controller::OnKey(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event, 
   return false;
 }
 
+// The main frame's origin decides, whichever frame has focus: a frame a listed page embeds (its canvas in an iframe,
+// say) gets the keys too, since the listed site chose to put it there. A listed page inside another site's iframe
+// never does: that main frame isn't listed.
 bool Controller::PageTakesKey(CefRefPtr<CefBrowser> browser, int key, bool cmd, bool ctrl, bool alt, bool shift) {
   if (!browser || !IsPassthroughKey(key, cmd, ctrl, alt, shift)) return false;
   auto it = key_pass_.find(browser->GetIdentifier());
@@ -7700,26 +7714,26 @@ bool Controller::PageTakesKey(CefRefPtr<CefBrowser> browser, int key, bool cmd, 
   return origin == it->second.origin && OriginListed(State::Get().settings.key_passthrough, origin);
 }
 
+// |time| is the event the menu is matching, never NSApp.currentEvent, which can already be a later event.
 bool Controller::OnMenuKey(void* window, int key, int native_key, double time) {
   CefRefPtr<CefBrowser> browser;
   for (const auto& t : tabs_)
     if (t.window && t.view && platform::SameWindow(t.window->GetWindowHandle(), window)) browser = t.view->GetBrowser();
   if (!PageTakesKey(browser, key, true, false, false, false)) return false;
-  // The page had this press first (OnKey) and left it unhandled: done. Otherwise the menu saw it before the
-  // page did, so send it on through Chromium's DevTools input path (CefBrowserHost::SendKeyEvent does nothing
-  // for a Chrome-style window). It passes OnKey like a typed key. CDP keys never come back to the menu.
-  if (time != key_pass_time_) {
-    std::string letter(1, static_cast<char>(std::tolower(key)));
-    for (const char* type : {"rawKeyDown", "keyUp"}) {
-      auto params = CefDictionaryValue::Create();
-      params->SetString("type", type);
-      params->SetInt("modifiers", 4);  // Meta
-      params->SetInt("windowsVirtualKeyCode", key);
-      params->SetInt("nativeVirtualKeyCode", native_key);  // Without it the key never reaches OnPreKeyEvent.
-      params->SetString("key", letter);
-      params->SetString("code", std::string("Key") + static_cast<char>(key));
-      browser->GetHost()->ExecuteDevToolsMethod(0, "Input.dispatchKeyEvent", params);
-    }
+  if (key_presses_.MenuSaw(browser->GetIdentifier(), key, time, platform::Uptime()) != KeyPressLedger::Menu::kForward)
+    return true;
+  // The menu saw it first, so send it on through Chromium's DevTools input path (CefBrowserHost::SendKeyEvent
+  // does nothing for a Chrome-style window). CDP keys never come back to the menu.
+  std::string letter(1, static_cast<char>(std::tolower(key)));
+  for (const char* type : {"rawKeyDown", "keyUp"}) {
+    auto params = CefDictionaryValue::Create();
+    params->SetString("type", type);
+    params->SetInt("modifiers", 4);  // Meta
+    params->SetInt("windowsVirtualKeyCode", key);
+    params->SetInt("nativeVirtualKeyCode", native_key);  // Without it the key never reaches OnPreKeyEvent.
+    params->SetString("key", letter);
+    params->SetString("code", std::string("Key") + static_cast<char>(key));
+    browser->GetHost()->ExecuteDevToolsMethod(0, "Input.dispatchKeyEvent", params);
   }
   return true;
 }

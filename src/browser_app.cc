@@ -106,11 +106,11 @@ void BrowserApp::OnRegisterCustomSchemes(CefRawPtr<CefSchemeRegistrar> registrar
 // A renderer learns the key passthrough list at launch, so a listed page sees window.__roarKeyPassthrough before its
 // own scripts run (RendererApp::OnContextCreated). A list changed later reaches open pages through key-lock.js.
 void BrowserApp::OnBeforeChildProcessLaunch(CefRefPtr<CefCommandLine> command_line) {
+  if (command_line->GetSwitchValue("type") != "renderer") return;  // GPU and utility launches come on other threads.
   std::string list = State::Get().settings.key_passthrough;
   for (char& c : list)
     if (std::isspace(static_cast<unsigned char>(c))) c = ',';
-  if (command_line->GetSwitchValue("type") == "renderer" && !list.empty())
-    command_line->AppendSwitchWithValue(kKeyPassSwitch, list);
+  if (!list.empty()) command_line->AppendSwitchWithValue(kKeyPassSwitch, list);
 }
 
 void BrowserApp::OnBeforeCommandLineProcessing(const CefString& process_type,

@@ -46,6 +46,46 @@ int main() {
   Expect(!IsPassthroughKey('Q', true, true, false, false), "⌃⌘Q (lock screen) stays the system's");
   Expect(!IsPassthroughKey('Q', false, false, false, false), "a plain Q is just typing");
 
+  {  // The page first, then Chromium sends the same NSEvent back to the menu: once to the page, never to the menu.
+    KeyPressLedger l;
+    Expect(l.PageGot(1, 'Q', 100.0, 100.0), "page first: a new press");
+    Expect(l.MenuSaw(1, 'Q', 100.0, 100.2) == KeyPressLedger::Menu::kBack, "page first: the menu knows it came back");
+    Expect(l.MenuSaw(1, 'Q', 100.0, 100.3) == KeyPressLedger::Menu::kSeen, "the menu asked twice about one event: no second send");
+    Expect(l.native == 1 && l.matched == 1 && l.forwarded == 0, "page first: no CDP copy");
+  }
+  {  // The menu first: one CDP copy, which OnKey then sees as Roar's own.
+    KeyPressLedger l;
+    Expect(l.MenuSaw(1, 'Q', 200.0, 200.0) == KeyPressLedger::Menu::kForward, "menu first: send it on");
+    Expect(!l.PageGot(1, 'Q', 0, 200.01), "menu first: the CDP copy is not a new press");
+    Expect(l.native == 0 && l.forwarded == 1, "menu first: one copy");
+    Expect(l.MenuSaw(1, 'Q', 200.5, 200.5) == KeyPressLedger::Menu::kForward, "the next press is new again");
+  }
+  {  // Held down: repeats with their own timestamps, all back from the page out of order with noise between.
+    KeyPressLedger l;
+    for (double t : {300.0, 300.05, 300.1}) l.PageGot(1, 'Q', t, t);
+    Expect(l.MenuSaw(1, 'Q', 300.05, 300.2) == KeyPressLedger::Menu::kBack &&
+               l.MenuSaw(1, 'Q', 300.0, 300.2) == KeyPressLedger::Menu::kBack &&
+               l.MenuSaw(1, 'Q', 300.1, 300.2) == KeyPressLedger::Menu::kBack,
+           "each repeat pairs with its own event");
+    Expect(l.forwarded == 0 && l.matched == 3, "repeats: no CDP copies");
+  }
+  {  // CEF gave OnKey no NSEvent: matched by time, still once each.
+    KeyPressLedger l;
+    l.PageGot(1, 'Q', 0, 400.1);
+    Expect(l.MenuSaw(1, 'Q', 400.0, 400.2) == KeyPressLedger::Menu::kBack, "no NSEvent in OnKey: matched within half a second");
+    Expect(l.MenuSaw(1, 'Q', 400.03, 400.25) == KeyPressLedger::Menu::kForward, "a second event can't reuse that press");
+    l.PageGot(1, 'Q', 0, 500.0);
+    Expect(l.MenuSaw(1, 'Q', 501.0, 501.0) == KeyPressLedger::Menu::kForward, "too late to be the same press");
+  }
+  {  // Presses keep to their tab and key; old ones are dropped.
+    KeyPressLedger l;
+    l.PageGot(1, 'Q', 600.0, 600.0);
+    Expect(l.MenuSaw(2, 'Q', 600.0, 600.1) == KeyPressLedger::Menu::kForward, "another tab's press is its own");
+    Expect(l.MenuSaw(1, 'H', 600.0, 600.1) == KeyPressLedger::Menu::kSeen, "one event is answered once, whatever asks");
+    l.PageGot(1, 'M', 700.0, 700.0);
+    Expect(l.MenuSaw(1, 'M', 700.0, 703.0) == KeyPressLedger::Menu::kForward, "a press older than 2 s is gone");
+  }
+
   std::printf(failures ? "%d failure(s)\n" : "ok\n", failures);
   return failures ? 1 : 0;
 }

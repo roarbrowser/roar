@@ -6,7 +6,10 @@
 // Header-only and CEF-free so tests/key_passthrough_test.cc can check it standalone.
 #pragma once
 
+#include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <deque>
 #include <string>
 
 namespace roar {
@@ -52,5 +55,59 @@ inline bool OriginListed(const std::string& list, const std::string& origin) {
 inline bool IsPassthroughKey(int key, bool cmd, bool ctrl, bool alt, bool shift) {
   return cmd && !ctrl && !alt && !shift && (key == 'Q' || key == 'W' || key == 'H' || key == 'M');
 }
+
+// Makes each ⌘Q, ⌘W, ⌘H or ⌘M press reach the page exactly once, never the menu. A press takes one of two ways:
+//  - the page has it first (OnKey lets it through: PageGot), then Chromium may send it back to the app menu
+//    unhandled (MenuSaw says kBack: the menu does nothing);
+//  - the menu has it first (MenuSaw says kForward: Roar sends it to the page through CDP), then that CDP copy
+//    passes OnKey (PageGot says false: not a new press).
+// Times are NSEvent timestamps (seconds since boot); |now| is the same clock. A press without an NSEvent in OnKey
+// (time 0) matches the menu's event within half a second. Entries older than 2 s are dropped.
+class KeyPressLedger {
+ public:
+  enum class Menu { kSeen, kBack, kForward };
+
+  // OnKey let a press through to the page. False for Roar's own CDP copy of one the menu saw first.
+  bool PageGot(int browser, int key, double time, double now) {
+    Prune(now);
+    auto own = std::find_if(forwarded_.begin(), forwarded_.end(), [&](const Press& p) { return p.browser == browser && p.key == key; });
+    if (own != forwarded_.end()) return forwarded_.erase(own), false;
+    passed_.push_back({browser, key, time ? time : now, time != 0, now});
+    ++native;
+    return true;
+  }
+
+  // The app menu matches the key-down event at |time|: answered before (kSeen), back from the page (kBack), or
+  // new, so the caller sends it on (kForward, recorded here). Oldest first, each press once: repeats pair up.
+  Menu MenuSaw(int browser, int key, double time, double now) {
+    Prune(now);
+    if (std::find(seen_.begin(), seen_.end(), time) != seen_.end()) return Menu::kSeen;
+    seen_.push_back(time);
+    if (seen_.size() > 32) seen_.pop_front();
+    auto back = std::find_if(passed_.begin(), passed_.end(), [&](const Press& p) {
+      return p.browser == browser && p.key == key && (p.exact ? p.time == time : std::fabs(p.time - time) < 0.5);
+    });
+    if (back != passed_.end()) return passed_.erase(back), ++matched, Menu::kBack;
+    forwarded_.push_back({browser, key, time, true, now});
+    ++forwarded;
+    return Menu::kForward;
+  }
+
+  int native = 0, matched = 0, forwarded = 0;  // Counts, for tests.
+
+ private:
+  struct Press {
+    int browser, key;
+    double time;
+    bool exact;
+    double at;
+  };
+  void Prune(double now) {
+    for (auto* list : {&passed_, &forwarded_})
+      list->erase(std::remove_if(list->begin(), list->end(), [&](const Press& p) { return p.at < now - 2; }), list->end());
+  }
+  std::deque<Press> passed_, forwarded_;
+  std::deque<double> seen_;
+};
 
 }  // namespace roar

@@ -2,6 +2,8 @@
 // origin, ⌘Q, ⌘W, ⌘H and ⌘M reach the page and Roar neither quits, closes the tab, hides nor minimizes. On any
 // other origin ⌘Q still quits. An empty list turns passthrough off. ⌘W goes through CDP (OnKey); ⌘Q, ⌘H and
 // ⌘M are real key presses through the app menu (the ROAR_KEY_TEST hook test.key), since CDP keys never reach it.
+// Each press reaches the page exactly once, also with other events queued between the key down and the menu or
+// while ⌘Q is held. Taking the keys back (keys.pass off, leaving the site, leaving full screen) makes ⌘Q quit again.
 // Usage: node tests/key_passthrough_live_test.mjs <Roar binary>
 import { createServer } from 'node:http';
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -40,6 +42,15 @@ const open = async (r, url) => {
   await sleep(1500);
 };
 const keys = async (r, url) => (await r.cdp.evaluate(url, 'keys')) || [];
+const count = async (r, url, k) => (await keys(r, url)).filter((x) => x === 'Meta+' + k).length;
+// test.key's own options (platform::PostTestKey): presses, noise, pageFirst, bounce.
+const press = async (r, k, opts = {}) => { await r.cdp.sidebar(`ask({ cmd: 'test.key', key: '${k}', code: ${NATIVE[k]}, ...${JSON.stringify(opts)} })`); await sleep(2000); };
+// What passthrough did so far: presses the page had first, of those the menu got back, presses the menu sent on;
+// then app hidden, window minimized and the menu's own log ("H1": its Hide item took ⌘H).
+const stats = async (r) => {
+  const [native, matched, forwarded, hidden, minimized, menu] = String(await r.cdp.sidebar(`ask({ cmd: 'test.key', stats: true })`)).split(' ');
+  return { native: +native, matched: +matched, forwarded: +forwarded, hidden, minimized, menu };
+};
 const exited = async (r) => { for (let i = 0; i < 40 && r.proc.exitCode === null && r.proc.signalCode === null; i++) await sleep(250); return r.proc.exitCode !== null || r.proc.signalCode !== null; };
 // seed: the list is in state.json before launch, as for a person, so every renderer (Chromium starts a spare one
 // early) gets it at launch. Otherwise Roar starts on the default and the list is set afterwards.
@@ -73,6 +84,26 @@ try {
   await nativeKey(r, 'm');
   const hm = await keys(r, ask);
   check(r.proc.exitCode === null && hm.includes('Meta+h') && hm.includes('Meta+m'), `⌘H and ⌘M reach the page instead of hiding or minimizing (${hm})`);
+
+  // Exactly once per press. A scratch Roar's menu sees every press first unless pageFirst hands it to the window;
+  // bounce then sends the same NSEvent back to the app, as Chromium does with one the page left unhandled, after a
+  // mouse move and a modifier change (noise) are dequeued, so NSApp.currentEvent is no longer the press.
+  let was = await stats(r), n = await count(r, ask, 'q');
+  await press(r, 'q', { pageFirst: true, bounce: true, noise: true });
+  let now = await stats(r);
+  check(r.proc.exitCode === null && (await count(r, ask, 'q')) === n + 1 && now.native === was.native + 1 && now.matched === was.matched + 1 && now.forwarded === was.forwarded,
+    `page first, back to the menu after other events: Roar stays, the page gets ⌘Q once (${JSON.stringify(now)})`);
+  was = now; n = await count(r, ask, 'q');
+  await press(r, 'q', { pageFirst: true, bounce: true, noise: true, presses: 4 });
+  now = await stats(r);
+  check(r.proc.exitCode === null && (await count(r, ask, 'q')) === n + 4 && now.matched === was.matched + 4 && now.forwarded === was.forwarded,
+    `⌘Q held down (4 key downs, repeats), page first: once each (${(await count(r, ask, 'q')) - n} on the page)`);
+  was = now; n = await count(r, ask, 'q');
+  await press(r, 'q', { noise: true, presses: 3 });
+  now = await stats(r);
+  check(r.proc.exitCode === null && (await count(r, ask, 'q')) === n + 3 && now.forwarded === was.forwarded + 3 && now.matched === was.matched,
+    `⌘Q held down, menu first with other events between: once each (${(await count(r, ask, 'q')) - n} on the page)`);
+  if (r.proc.exitCode !== null) throw new Error('Roar quit during the exactly-once checks');
   await cdpKey(r, ask, 'w');
   check(!!(await r.cdp.find(ask)), '⌘W leaves the viewer tab open');
   check((await keys(r, ask)).includes('Meta+w'), `⌘W reaches the page (${await keys(r, ask)})`);
@@ -118,6 +149,14 @@ try {
   const other = `http://localhost:${port}/viewer?ask`;
   await open(r, other);
   check((await r.cdp.evaluate(other, 'typeof window.__roarKeyPassthrough')) === 'undefined', 'another origin gets no marker');
+  // A scratch Roar's windows are veiled and frameless, so hiding and minimizing show no state here; the menu log
+  // shows its Hide and Minimize items took the keys, as before this change.
+  const menuBefore = (await stats(r)).menu;
+  await nativeKey(r, 'h');
+  await nativeKey(r, 'm');
+  const menuAfter = (await stats(r)).menu.replace(/^-$/, '');
+  check(menuAfter.endsWith('H1M1') && menuAfter.length === menuBefore.replace(/^-$/, '').length + 4 && !(await keys(r, other)).includes('Meta+h') && !(await keys(r, other)).includes('Meta+m'),
+    `another origin: Hide and Minimize take ⌘H and ⌘M, the page doesn't (${menuAfter})`);
   await cdpKey(r, other, 'w');
   check(!(await r.cdp.find(other)), '⌘W on another origin closes the tab');
   await open(r, other);
@@ -142,6 +181,30 @@ try {
   await open(off.r, ask);
   await nativeKey(off.r, 'q');
   check(await exited(off.r), 'with the list empty, ⌘Q in the viewer quits Roar');
+
+  // 3. Giving the keys back makes ⌘Q quit again: each case first shows ⌘Q held, then lets go. One Roar each.
+  const release = async (what, url, take, give) => {
+    const { r: q } = await start(origin, true);
+    runs.push(q);
+    await open(q, url);
+    await take(q);
+    await sleep(500);
+    await nativeKey(q, 'q');
+    if (q.proc.exitCode !== null || !(await keys(q, url)).includes('Meta+q')) return check(false, `${what}: ⌘Q was not held first`);
+    await give(q);
+    await sleep(800);
+    await nativeKey(q, 'q');
+    check(await exited(q), `${what}: ⌘Q quits Roar`);
+  };
+  const evq = (q, url, expression) => q.cdp.send(url, 'Runtime.evaluate', { userGesture: true, awaitPromise: true, returnByValue: true, expression });
+  await release('the viewer asked, then sent on:false', ask, async () => {},
+    (q) => evq(q, ask, `roarQuery({ request: JSON.stringify({ cmd: 'keys.pass', on: false }) }); 1`));
+  await release('the viewer asked, then the tab went to another origin', ask, async () => {},
+    (q) => q.cdp.send(ask, 'Page.navigate', { url: `http://localhost:${port}/viewer?ask` }).then(() => sleep(1500)));
+  const fs = (on) => `Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => ${on ? 'document.documentElement' : 'null'} }); document.dispatchEvent(new Event('fullscreenchange')); 1`;
+  await release('Keyboard Lock on, then full screen ends', `${origin}/lock`,
+    async (q) => { await evq(q, `${origin}/lock`, `navigator.keyboard.lock()`); await evq(q, `${origin}/lock`, fs(true)); },
+    (q) => evq(q, `${origin}/lock`, fs(false)));
 } catch (e) { check(false, 'test run: ' + e.message); } finally {
   for (const r of runs) await r.stop();
   for (const d of dirs) rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });

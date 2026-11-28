@@ -74,9 +74,19 @@ void SetIgnoresMouse(void* window, bool ignores);
 bool SameWindow(void* a, void* b);
 // The timestamp of OnPreKeyEvent's native event, so the menu can tell it is the same key press; 0 without one.
 double KeyEventTime(const void* os_event);
-// Test hook (ROAR_KEY_TEST=1): queues a real ⌘<letter> key down and up for |window|, as if typed, so it
-// goes through the app menu's key equivalents the way a person's key press does. Mac only.
-void PostTestKey(void* window, char letter, int native_key);
+// Seconds since boot: the clock NSEvent timestamps count in (Mac).
+double Uptime();
+// Test hook (ROAR_KEY_TEST=1): queues |presses| real ⌘<letter> key downs for |window| (all but the first are key
+// repeats, as when ⌘Q is held) and one key up, as if typed, so they go through the app menu's key equivalents the
+// way a person's do. |noise| queues a mouse move and a modifier change after each key down. A scratch Roar is never
+// the active app, so its menu always sees a press first; |page_first| hands each key down to the tab window itself
+// instead, as AppKit does when the person is in that window: the page gets it first. In a scratch Roar Chromium
+// never sends such a press back to the menu, so |bounce| does what it does for an unhandled one in a key window:
+// the same NSEvent goes to NSApp again, after the noise. Mac only.
+void PostTestKey(void* window, char letter, int native_key, int presses, bool noise, bool page_first, bool bounce);
+// Test hook: "<app hidden 0|1> <window minimized 0|1> <menu log>": the log has "<key><1|0>" for each ⌘ key down
+// the app menu matched itself, 1 when one of its items took it (Quit, Hide, Minimize…). "-" when empty.
+std::string TestWindowState(void* window);
 bool IsLeftMouseDown();
 // Follows the left mouse button across all of Roar's windows until it is
 // released, calling on_move with the cursor's x in the window's coordinates.
