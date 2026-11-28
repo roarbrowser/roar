@@ -293,6 +293,7 @@ class Controller {
   void AdoptStray(CefRefPtr<CefBrowser> browser, const std::string& url);
   void OnFavicon(CefRefPtr<CefBrowser> browser, const std::string& url);
   void OnLoading(CefRefPtr<CefBrowser> browser, bool loading, bool can_back, bool can_forward);
+  void OnPageStart(CefRefPtr<CefBrowser> browser);  // A new main-frame document has committed.
   // A real left click at CSS-pixel (x, y) in a Gmail tab, for mail-act.js.
   void OnMailClick(CefRefPtr<CefBrowser> browser, double x, double y);
   // What mail-act.js did (or why it did nothing), shown as a hint.
@@ -306,7 +307,11 @@ class Controller {
   void OnMailPageClosed(CefRefPtr<CefBrowser> browser);
   void OnDraggableRegions(CefRefPtr<CefBrowser> browser,
                           const std::vector<CefDraggableRegion>& regions);
-  bool OnKey(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event);
+  // |os_time|: the native event's timestamp (platform::KeyEventTime), 0 when it has none.
+  bool OnKey(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event, double os_time = 0);
+  // A menu key equivalent (⌘Q, ⌘H, ⌘M) typed in |window|: true when a page there takes it (key_passthrough.h),
+  // so the menu item must not act. Hands the key to the page unless OnKey already let this event through.
+  bool OnMenuKey(void* window, int key, int native_key, double time);
   bool OnGesture(CefRefPtr<CefBrowserView> view, cef_gesture_command_t command);
   void CancelChat(int browser_id, int64_t query_id);
   bool HandleQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int64_t query_id,
@@ -457,6 +462,19 @@ class Controller {
   int find_active_ = 0;
   bool find_fresh_ = false;  // A new search that hasn't selected its first match yet.
   std::map<int, CefRefPtr<CefRegistration>> media_watchers_;  // By browser id.
+  // Viewer key passthrough (key_passthrough.h), by browser id: the origin that asked plus why. A page
+  // on another origin than the one that asked never inherits it.
+  struct KeyPass {
+    std::string origin;
+    bool lock = false;   // ui/key-lock.js: navigator.keyboard.lock() while fullscreen.
+    bool asked = false;  // The page's own keys.pass.
+  };
+  std::map<int, KeyPass> key_pass_;
+  // Every list the setting held this run: a renderer launched under an older one marks its pages early (BrowserApp::
+  // OnBeforeChildProcessLaunch), so OnPageStart takes the marker back from a site no longer listed.
+  std::vector<std::string> key_pass_lists_;
+  double key_pass_time_ = -1;  // The native timestamp of the last such key OnKey let through to a page.
+  bool PageTakesKey(CefRefPtr<CefBrowser> browser, int key, bool cmd, bool ctrl, bool alt, bool shift);
   std::vector<Download> downloads_;
   int next_download_ = 1;
   std::set<std::pair<int, std::string>> denied_downloads_;  // (CEF item id, url) the user refused.

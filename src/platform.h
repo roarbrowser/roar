@@ -70,6 +70,13 @@ void AddBackdrop(void* parent, void* child, const std::string& jpeg);
 void ClearBackdrop(void* parent);
 void StyleWindow(void* window, double corner_radius, bool shadow);
 void SetIgnoresMouse(void* window, bool ignores);
+// Whether two window handles (a CefWindow handle or an NSWindow) are the same window.
+bool SameWindow(void* a, void* b);
+// The timestamp of OnPreKeyEvent's native event, so the menu can tell it is the same key press; 0 without one.
+double KeyEventTime(const void* os_event);
+// Test hook (ROAR_KEY_TEST=1): queues a real ⌘<letter> key down and up for |window|, as if typed, so it
+// goes through the app menu's key equivalents the way a person's key press does. Mac only.
+void PostTestKey(void* window, char letter, int native_key);
 bool IsLeftMouseDown();
 // Follows the left mouse button across all of Roar's windows until it is
 // released, calling on_move with the cursor's x in the window's coordinates.

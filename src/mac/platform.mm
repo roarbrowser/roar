@@ -69,6 +69,19 @@ static const bool g_veil_windows = [] {
   return true;
 }();
 
+// ⌘Q, ⌘H or ⌘M typed into a page that takes them (key_passthrough.h, a remote screen viewer): the menu item
+// must not act. Controller::OnMenuKey makes sure the page gets the key. A click on the item still acts.
+static bool PageTakesMenuKey() {
+  NSEvent* e = NSApp.currentEvent;
+  if (e.type != NSEventTypeKeyDown) return false;
+  NSString* c = e.charactersIgnoringModifiers.uppercaseString;
+  NSEventModifierFlags m = e.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask;
+  if (c.length != 1 || !(m & NSEventModifierFlagCommand) ||
+      (m & (NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagShift)))
+    return false;
+  return roar::Controller::Get()->OnMenuKey(e.window ?: NSApp.keyWindow, [c characterAtIndex:0], e.keyCode, e.timestamp);
+}
+
 @interface RoarMenuTarget : NSObject <NSMenuDelegate, SPUUpdaterDelegate>
 @property(nonatomic, strong) NSArray<NSString*>* commands;
 - (void)run:(NSMenuItem*)sender;
@@ -359,7 +372,18 @@ static const bool g_veil_windows = [] {
   }
 }
 - (void)quit:(id)sender {
+  if (PageTakesMenuKey()) return;
   roar::Controller::Get()->Quit();
+}
+// Hide Roar and Minimize, routed here so a page that takes ⌘H or ⌘M gets them instead.
+- (void)hideApp:(id)sender {
+  if (PageTakesMenuKey()) return;
+  [NSApp hide:sender];
+}
+// Always enabled, so a page that takes ⌘M gets it even with no window to minimize; then it does nothing.
+- (void)minimizeWindow:(id)sender {
+  if (PageTakesMenuKey()) return;
+  [NSApp sendAction:@selector(performMiniaturize:) to:nil from:sender];
 }
 @end
 
@@ -783,7 +807,7 @@ void InstallMenu() {
   [app addItemWithTitle:@"Send Diagnostics…" action:@selector(sendDiagnostics:) keyEquivalent:@""].target = g_menu_target;
   [app addItemWithTitle:@"Uninstall Roar…" action:@selector(uninstallRoar:) keyEquivalent:@""].target = g_menu_target;
   [app addItem:[NSMenuItem separatorItem]];
-  [app addItemWithTitle:@"Hide Roar" action:@selector(hide:) keyEquivalent:@"h"];
+  [app addItemWithTitle:@"Hide Roar" action:@selector(hideApp:) keyEquivalent:@"h"].target = g_menu_target;
   NSMenuItem* quit = [app addItemWithTitle:@"Quit Roar" action:@selector(quit:) keyEquivalent:@"q"];
   quit.target = g_menu_target;
 
@@ -853,7 +877,7 @@ void InstallMenu() {
   extensions.delegate = g_menu_target;
 
   NSMenu* window = addMenu(@"Window");
-  [window addItemWithTitle:@"Minimize" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
+  [window addItemWithTitle:@"Minimize" action:@selector(minimizeWindow:) keyEquivalent:@"m"].target = g_menu_target;
   [window addItemWithTitle:@"Zoom" action:@selector(performZoom:) keyEquivalent:@""];
   NSApp.windowsMenu = window;
 
@@ -1011,6 +1035,27 @@ void StyleWindow(void* window, double corner_radius, bool shadow) {
 
 void SetIgnoresMouse(void* window, bool ignores) {
   if (NSWindow* w = Win(window)) w.ignoresMouseEvents = ignores;
+}
+
+bool SameWindow(void* a, void* b) {
+  NSWindow* w = Win(a);
+  return w && w == Win(b);
+}
+
+double KeyEventTime(const void* os_event) {
+  id e = (__bridge id)os_event;
+  return [e isKindOfClass:[NSEvent class]] ? ((NSEvent*)e).timestamp : 0;
+}
+
+void PostTestKey(void* window, char letter, int native_key) {
+  NSWindow* w = Win(window);
+  NSString* s = [NSString stringWithFormat:@"%c", letter];
+  for (NSEventType type : {NSEventTypeKeyDown, NSEventTypeKeyUp})
+    [NSApp postEvent:[NSEvent keyEventWithType:type location:NSZeroPoint modifierFlags:NSEventModifierFlagCommand
+                                     timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:w.windowNumber
+                                       context:nil characters:s charactersIgnoringModifiers:s isARepeat:NO
+                                       keyCode:native_key]
+             atStart:NO];
 }
 
 bool IsLeftMouseDown() { return NSEvent.pressedMouseButtons & 1; }

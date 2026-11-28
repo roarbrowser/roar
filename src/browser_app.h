@@ -19,6 +19,7 @@ class BrowserApp : public CefApp, public CefBrowserProcessHandler {
                                      CefRefPtr<CefCommandLine> command_line) override;
   CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
   void OnContextInitialized() override;
+  void OnBeforeChildProcessLaunch(CefRefPtr<CefCommandLine> command_line) override;
   // Windows Chrome's own UI opens (an extension's chrome.tabs.create, say) get
   // Roar's client so Controller can turn them into Roar tabs.
   CefRefPtr<CefClient> GetDefaultClient() override;

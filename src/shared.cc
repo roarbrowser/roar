@@ -1,5 +1,7 @@
 #include "shared.h"
 
+#include "key_passthrough.h"
+
 namespace roar {
 
 CefMessageRouterConfig RouterConfig() {
@@ -28,6 +30,12 @@ void RendererApp::OnWebKitInitialized() {
 void RendererApp::OnContextCreated(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                                    CefRefPtr<CefV8Context> context) {
   router_->OnContextCreated(browser, frame, context);
+  // A key passthrough site (key_passthrough.h) knows Roar gives it ⌘Q, ⌘W, ⌘H and ⌘M before its scripts run.
+  static const std::string key_pass = CefCommandLine::GetGlobalCommandLine()->GetSwitchValue(kKeyPassSwitch);
+  if (frame->IsMain() && OriginListed(key_pass, UrlOrigin(frame->GetURL().ToString())) && context->Enter()) {
+    context->GetGlobal()->SetValue("__roarKeyPassthrough", CefV8Value::CreateBool(true), V8_PROPERTY_ATTRIBUTE_NONE);
+    context->Exit();
+  }
   if (!frame->IsMain() || !IsWebStore(frame->GetURL().ToString())) return;
   frame->ExecuteJavaScript(
       "new MutationObserver(() => {"

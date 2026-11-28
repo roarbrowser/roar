@@ -93,6 +93,9 @@ struct Settings {
   // ParseHotkey format. Not ⌥Space (Claude, Alfred, Raycast, ChatGPT) or ⌃/⌘ Space (input sources, Spotlight).
   std::string dictation_key = "Alt+Shift+Space";
 #endif
+  // Origins (split by commas, spaces or lines) whose remote screen viewer gets ⌘Q, ⌘W, ⌘H and ⌘M instead of Roar
+  // while it holds Keyboard Lock or asks for them (key_passthrough.h). Empty turns it off.
+  std::string key_passthrough;  // Off until a site is added.
   std::string space_rules;  // Air traffic control (space_rules.h): "<pattern> <space name>" per line.
   std::string ask_llms = "chatgpt";  // The AI "Ask <AI> about this page" opens (a kLlms id; older saves list several, the first wins).  // Unwraps Safe Links and strips .mcas.ms from copied links (CleanLink).
 };
@@ -183,6 +186,7 @@ inline const std::vector<SettingField>& SettingFields() {
       {"dictation", &Settings::dictation, true},
       {"dictationKey", &Settings::dictation_key, true},
       {"spaceRules", &Settings::space_rules, true},
+      {"keyPassthrough", &Settings::key_passthrough, true},
   };
   return fields;
 }
