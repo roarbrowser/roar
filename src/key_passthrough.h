@@ -60,18 +60,25 @@ inline bool IsPassthroughKey(int key, bool cmd, bool ctrl, bool alt, bool shift)
 //  - the page has it first (OnKey lets it through: PageGot), then Chromium may send it back to the app menu
 //    unhandled (MenuSaw says kBack: the menu does nothing);
 //  - the menu has it first (MenuSaw says kForward: Roar sends it to the page through CDP), then that CDP copy
-//    passes OnKey (PageGot says false: not a new press).
+//    passes OnKey (PageGot says false: not a new press). Should Chromium ever send the copy back to the menu, it
+//    is kBack like any press the page had, so a copy never makes another copy.
 // Times are NSEvent timestamps (seconds since boot); |now| is the same clock. A press without an NSEvent in OnKey
 // (time 0) matches the menu's event within half a second. Entries older than 2 s are dropped.
 class KeyPressLedger {
  public:
   enum class Menu { kSeen, kBack, kForward };
 
-  // OnKey let a press through to the page. False for Roar's own CDP copy of one the menu saw first.
+  // OnKey let a press through to the page. False for Roar's own CDP copy of one the menu saw first; with its own
+  // NSEvent time, the copy waits in passed_ like a press, in case Chromium sends it back. A copy without one is
+  // left out: a send-back carries the native event, and matching by time could swallow the next real press.
   bool PageGot(int browser, int key, double time, double now) {
     Prune(now);
     auto own = std::find_if(forwarded_.begin(), forwarded_.end(), [&](const Press& p) { return p.browser == browser && p.key == key; });
-    if (own != forwarded_.end()) return forwarded_.erase(own), false;
+    if (own != forwarded_.end()) {
+      forwarded_.erase(own);
+      if (time) passed_.push_back({browser, key, time, true, now});
+      return false;
+    }
     passed_.push_back({browser, key, time ? time : now, time != 0, now});
     ++native;
     return true;

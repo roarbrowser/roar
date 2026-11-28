@@ -60,6 +60,16 @@ int main() {
     Expect(l.native == 0 && l.forwarded == 1, "menu first: one copy");
     Expect(l.MenuSaw(1, 'Q', 200.5, 200.5) == KeyPressLedger::Menu::kForward, "the next press is new again");
   }
+  {  // Roar's own CDP copy coming back to the menu: kBack, never another copy.
+    KeyPressLedger l;
+    Expect(l.MenuSaw(1, 'Q', 250.0, 250.0) == KeyPressLedger::Menu::kForward, "copy: the menu had the press first");
+    Expect(!l.PageGot(1, 'Q', 250.01, 250.01), "copy: OnKey sees Roar's own copy");
+    Expect(l.MenuSaw(1, 'Q', 250.01, 250.02) == KeyPressLedger::Menu::kBack, "copy sent back to the menu: kBack");
+    Expect(l.forwarded == 1 && l.native == 0, "copy: one CDP send, no new press");
+    Expect(l.MenuSaw(1, 'Q', 250.05, 250.05) == KeyPressLedger::Menu::kForward, "a real repeat after it is still sent on");
+    Expect(!l.PageGot(1, 'Q', 0, 250.06), "a copy without an NSEvent is still Roar's own");
+    Expect(l.MenuSaw(1, 'Q', 250.08, 250.08) == KeyPressLedger::Menu::kForward, "and it can't swallow the next real press");
+  }
   {  // Held down: repeats with their own timestamps, all back from the page out of order with noise between.
     KeyPressLedger l;
     for (double t : {300.0, 300.05, 300.1}) l.PageGot(1, 'Q', t, t);
