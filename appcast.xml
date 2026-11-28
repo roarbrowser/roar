@@ -655,5 +655,18 @@
       <description><![CDATA[Extensions now see Roar tabs as normal browser windows, not pop-ups, so password managers and other extensions find the tab you are on. Updated to CEF 158.0.6 (Chromium 158.0.8127.89) with the latest security fixes.]]></description>
       <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.36.0/Roar-1.36.0.dmg" type="application/octet-stream" sparkle:edSignature="QlqRSbyh68XknJ5WA/+hzbAOm0vSfVOHwjsUuwe1hVNYKJFvzhmhedP84QESBqM1sR7Nobgpp68NN0H20/SRCQ==" length="200105436"/>
     </item>
+    <item>
+      <title>1.37.0</title>
+      <pubDate>Sat, 28 Nov 2026 19:17:04 +0000</pubDate>
+      <sparkle:version>13700</sparkle:version>
+      <sparkle:shortVersionString>1.37.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Remote screen viewers you list in Settings > Advanced > Keyboard now get ⌘Q, ⌘W, ⌘H and ⌘M while they hold the keyboard in full screen, so Roar no longer quits, closes the tab, hides or minimizes under them. The list is empty by default, so nothing changes unless you add a site.
+
+Roar-1.37.0.dmg is for Apple Silicon Macs. Open the DMG and drag Roar to Applications.
+
+You only need the DMG. The other files are source code that Roar's open-source licenses require: FFmpeg (LGPL), uBlock Origin Lite (GPL) and Roar's Chromium/CEF patches.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.37.0/Roar-1.37.0.dmg" type="application/octet-stream" sparkle:edSignature="9ag7SOMi4KjFjAuctFC1k15HsN2uAGlIBqAVeBd2nIfKaR6oAelUjvtM51RqsV5n6vWljMzMPyyfn7Tqw8MnDg==" length="200112092"/>
+    </item>
   </channel>
 </rss>
