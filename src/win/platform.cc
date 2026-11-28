@@ -435,6 +435,15 @@ void SetIgnoresMouse(void* window, bool ignores) {
   if (ignores) SetLayeredWindowAttributes(w, 0, 255, LWA_ALPHA);
 }
 
+bool SameWindow(void* a, void* b) { return a && Hwnd(a) == Hwnd(b); }
+
+// No app menu with key equivalents on Windows: OnKey alone decides there.
+double KeyEventTime(const void*) { return 0; }
+
+void PostTestKey(void*, char, int, int, bool, bool, bool) {}
+std::string TestWindowState(void*) { return "0 0 -"; }
+double Uptime() { return GetTickCount64() / 1000.0; }
+
 bool IsLeftMouseDown() {
   int button = GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON;
   return GetAsyncKeyState(button) & 0x8000;

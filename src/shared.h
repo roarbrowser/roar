@@ -9,6 +9,8 @@ namespace roar {
 // Internal UI is served from roar://ui/<file>.
 inline constexpr char kScheme[] = "roar";
 inline constexpr char kUiOrigin[] = "roar://ui/";
+// Renderers get the key passthrough list (key_passthrough.h) at launch, as commas, on this switch.
+inline constexpr char kKeyPassSwitch[] = "roar-key-passthrough";
 
 CefMessageRouterConfig RouterConfig();
 bool IsWebStore(const std::string& url);

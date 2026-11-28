@@ -69,6 +69,31 @@ static const bool g_veil_windows = [] {
   return true;
 }();
 
+// The menu bar. ⌘Q, ⌘H or ⌘M typed into a page that takes them (key_passthrough.h, a remote screen viewer) never
+// reaches Quit, Hide or Minimize: Controller::OnMenuKey decides on the very event the menu is matching (a first
+// press, a repeat, or Chromium sending back one the page left unhandled), not on NSApp.currentEvent, which can
+// already be a later event by then. A click on a menu item still acts.
+static std::string g_menu_test_log;  // ROAR_KEY_TEST: "<key><1 if a menu item took it>" per ⌘ key down.
+@interface RoarMainMenu : NSMenu
+@end
+@implementation RoarMainMenu
+- (BOOL)performKeyEquivalent:(NSEvent*)e {
+  bool cmd_key = false;
+  if (e.type == NSEventTypeKeyDown) {
+    NSString* c = e.charactersIgnoringModifiers.uppercaseString;
+    NSEventModifierFlags m = e.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask;
+    cmd_key = c.length == 1 && (m & NSEventModifierFlagCommand) &&
+              !(m & (NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagShift));
+    if (cmd_key && roar::Controller::Get()->OnMenuKey(e.window ?: NSApp.keyWindow, [c characterAtIndex:0], e.keyCode, e.timestamp))
+      return YES;
+  }
+  BOOL took = [super performKeyEquivalent:e];
+  if (cmd_key && getenv("ROAR_KEY_TEST"))
+    g_menu_test_log += std::string(e.charactersIgnoringModifiers.uppercaseString.UTF8String) + (took ? "1" : "0");
+  return took;
+}
+@end
+
 @interface RoarMenuTarget : NSObject <NSMenuDelegate, SPUUpdaterDelegate>
 @property(nonatomic, strong) NSArray<NSString*>* commands;
 - (void)run:(NSMenuItem*)sender;
@@ -746,7 +771,7 @@ void InstallMenu() {
       }];
   }
   NSMutableArray<NSString*>* commands = [NSMutableArray array];
-  NSMenu* bar = [[NSMenu alloc] init];
+  NSMenu* bar = [[RoarMainMenu alloc] init];
 
   auto addMenu = [&](NSString* title) {
     NSMenuItem* holder = [bar addItemWithTitle:title action:nil keyEquivalent:@""];
@@ -853,6 +878,8 @@ void InstallMenu() {
   extensions.delegate = g_menu_target;
 
   NSMenu* window = addMenu(@"Window");
+  // Stock action and validation: enabled only while a window can minimize. A page that takes ⌘M is answered by
+  // RoarMainMenu before any item is matched, so it needs no enabled item.
   [window addItemWithTitle:@"Minimize" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
   [window addItemWithTitle:@"Zoom" action:@selector(performZoom:) keyEquivalent:@""];
   NSApp.windowsMenu = window;
@@ -1011,6 +1038,68 @@ void StyleWindow(void* window, double corner_radius, bool shadow) {
 
 void SetIgnoresMouse(void* window, bool ignores) {
   if (NSWindow* w = Win(window)) w.ignoresMouseEvents = ignores;
+}
+
+bool SameWindow(void* a, void* b) {
+  NSWindow* w = Win(a);
+  return w && w == Win(b);
+}
+
+double KeyEventTime(const void* os_event) {
+  id e = (__bridge id)os_event;
+  return [e isKindOfClass:[NSEvent class]] ? ((NSEvent*)e).timestamp : 0;
+}
+
+double Uptime() { return NSProcessInfo.processInfo.systemUptime; }
+
+void PostTestKey(void* window, char letter, int native_key, int presses, bool noise, bool page_first, bool bounce) {
+  NSWindow* w = Win(window);
+  if (!w) return;
+  // Retained on purpose (no ARC here): the page-first blocks run after this returns. A test hook, so it may leak.
+  NSString* s = [[NSString alloc] initWithFormat:@"%c", letter];
+  auto key = [=](NSEventType type, bool repeat) {
+    return [NSEvent keyEventWithType:type location:NSZeroPoint modifierFlags:NSEventModifierFlagCommand
+                           timestamp:Uptime() windowNumber:w.windowNumber context:nil characters:s
+         charactersIgnoringModifiers:s isARepeat:repeat keyCode:native_key];
+  };
+  auto post_noise = [=](int i) {
+    [NSApp postEvent:[NSEvent mouseEventWithType:NSEventTypeMouseMoved location:NSMakePoint(20 + i, 20) modifierFlags:0
+                                       timestamp:Uptime() windowNumber:w.windowNumber context:nil eventNumber:0
+                                      clickCount:0 pressure:0]
+             atStart:NO];
+    [NSApp postEvent:[NSEvent keyEventWithType:NSEventTypeFlagsChanged location:NSZeroPoint
+                                 modifierFlags:NSEventModifierFlagCommand | NSEventModifierFlagShift timestamp:Uptime()
+                                  windowNumber:w.windowNumber context:nil characters:@"" charactersIgnoringModifiers:@""
+                                     isARepeat:NO keyCode:56]
+             atStart:NO];
+  };
+  for (int i = 0; i < presses; ++i) {
+    if (page_first) {
+      dispatch_async(dispatch_get_main_queue(), ^{
+        NSEvent* down = [key(NSEventTypeKeyDown, i > 0) retain];
+        [w sendEvent:down];
+        if (noise) post_noise(i);
+        if (!bounce) return [down release];
+        // Back to the app after the noise has been dequeued, so NSApp.currentEvent is no longer this press.
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 150 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+          [NSApp sendEvent:down];
+          [down release];
+        });
+      });
+      continue;
+    }
+    [NSApp postEvent:key(NSEventTypeKeyDown, i > 0) atStart:NO];
+    if (noise) post_noise(i);
+  }
+  if (page_first)
+    dispatch_async(dispatch_get_main_queue(), ^{ [NSApp postEvent:key(NSEventTypeKeyUp, false) atStart:NO]; });
+  else
+    [NSApp postEvent:key(NSEventTypeKeyUp, false) atStart:NO];
+}
+
+std::string TestWindowState(void* window) {
+  NSWindow* w = Win(window);
+  return std::string(NSApp.isHidden ? "1" : "0") + (w.isMiniaturized ? " 1 " : " 0 ") + (g_menu_test_log.empty() ? "-" : g_menu_test_log);
 }
 
 bool IsLeftMouseDown() { return NSEvent.pressedMouseButtons & 1; }

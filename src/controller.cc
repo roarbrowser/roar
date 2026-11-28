@@ -15,6 +15,7 @@
 #ifdef _WIN32
 #include "ext_window_shim.h"
 #endif
+#include "key_passthrough.h"
 #include "link_clean.h"
 #include "space_rules.h"
 #include "model_chat.h"
@@ -5521,6 +5522,11 @@ void Controller::ApplySettings(CefRefPtr<CefDictionaryValue> d) {
 // ---------------------------------------------------------------------------
 // Message router
 
+// A page no longer on the key passthrough list learns it lost the keys (key-lock.js sets the marker).
+static constexpr char kKeyPassOff[] =
+    "if (window.__roarKeyPassthrough === true) { window.__roarKeyPassthrough = false;"
+    " window.dispatchEvent(new Event('roar-key-passthrough')); }";
+
 bool Controller::HandleQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int64_t query_id,
                              const std::string& request, CefRefPtr<Callback> callback) {
   auto parsed = CefParseJSON(request, JSON_PARSER_RFC);
@@ -5566,6 +5572,18 @@ bool Controller::HandleQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> 
       return callback->Failure(403, "unknown connection: send agent.hello again to reconnect"), true;
   }
   if (!trusted) {
+    // A page on a key passthrough origin (key_passthrough.h) holds ⌘Q, ⌘W, ⌘H and ⌘M, or lets them go:
+    // {cmd:'keys.pass', on} from the page itself, or with by:'lock' from ui/key-lock.js. Main frame only.
+    if (cmd == "keys.pass") {
+      std::string origin = UrlOrigin(browser->GetMainFrame()->GetURL());
+      if (!frame->IsMain() || !OriginListed(State::Get().settings.key_passthrough, origin)) return false;
+      KeyPass& pass = key_pass_[browser->GetIdentifier()];
+      if (pass.origin != origin) pass = KeyPass{origin};
+      bool on = msg->GetBool("on");
+      (msg->GetString("by").ToString() == "lock" ? pass.lock : pass.asked) = on;
+      callback->Success("");
+      return true;
+    }
     if (cmd == "index.result") {
       auto it = indexes_.find(msg->GetString("nonce").ToString());
       Tab* tab = FindTabByBrowser(browser);
@@ -6118,10 +6136,37 @@ bool Controller::HandleQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> 
     callback->Success("");
   } else if (cmd == "settings.set") {
     auto changed = msg->GetDictionary("settings");
+    if (changed && changed->HasKey("keyPassthrough")) key_pass_lists_.push_back(State::Get().settings.key_passthrough);
     ApplySettings(changed);
     // Finishing onboarding (or skipping its agent step) decides whether the hooks warning shows.
     if (changed && (changed->HasKey("onboarded") || changed->HasKey("agentHooksIgnore"))) CheckAgentHooks(), PushSidebar();
+    // Open pages learn a new key passthrough list now: a newly listed one gets key-lock.js (its marker), a dropped one
+    // window.__roarKeyPassthrough = false. PageTakesKey reads the list on every key, so nothing else changes.
+    if (changed && changed->HasKey("keyPassthrough"))
+      for (const auto& t : tabs_)
+        if (auto b = t.view ? t.view->GetBrowser() : nullptr; b && StartsWith(t.url, "http"))
+          ExecuteScript(t.id, OriginListed(State::Get().settings.key_passthrough, UrlOrigin(b->GetMainFrame()->GetURL()))
+                                  ? platform::ReadResource("ui/key-lock.js")
+                                  : std::string(kKeyPassOff));
     callback->Success(StateJson());
+  } else if (cmd == "test.key" && getenv("ROAR_KEY_TEST")) {
+    // Test hook (tests/key_passthrough_live_test.mjs): a real ⌘<key> press in the active tab's window.
+    // presses > 1 holds the key down (repeats); noise puts a mouse move and a modifier change after each key down;
+    // pageFirst gives the page each press before the menu; bounce then sends it back to the app (platform::PostTestKey).
+    // stats: what the passthrough did so far, plus the window state and the menu log.
+    std::string k = msg->GetString("key");
+    Tab* t = ActiveTab();
+    if (!t || !t->window) return callback->Failure(0, "no tab window"), true;
+    if (msg->GetBool("stats")) {
+      const auto& n = key_presses_;
+      return callback->Success(std::to_string(n.native) + " " + std::to_string(n.matched) + " " + std::to_string(n.forwarded) +
+                               " " + platform::TestWindowState(t->window->GetWindowHandle())),
+             true;
+    }
+    if (k.size() != 1) return callback->Failure(0, "no key"), true;
+    platform::PostTestKey(t->window->GetWindowHandle(), k[0], int_arg("code"), std::max(1, int_arg("presses")),
+                          msg->GetBool("noise"), msg->GetBool("pageFirst"), msg->GetBool("bounce"));
+    callback->Success("");
   } else if (cmd == "space.switch") {
     SwitchSpace(int_arg("id"));
     callback->Success("");
@@ -7144,6 +7189,7 @@ void Controller::OnBrowserClosed(CefRefPtr<CefBrowser> browser) {
   --live_browsers_;
   browsers_.erase(browser->GetIdentifier());
   media_watchers_.erase(browser->GetIdentifier());
+  key_pass_.erase(browser->GetIdentifier());
   // A CDP client closed the hint overlay (agents see it as a page): without it roar-mcp can't reach Roar, so make a new one.
   // The view has usually let go of its browser by now, so know it by its page (HintNavigation keeps it there).
   auto frame = browser->GetMainFrame();
@@ -7479,6 +7525,9 @@ void Controller::OnLoading(CefRefPtr<CefBrowser> browser, bool loading, bool can
                                  "\n;window.__roarFill(" + JsString(fill->second) + ");");
       llm_fills_.erase(fill);
     }
+    // Again at load end, in case OnPageStart's run came before the page could take it (key-lock.js runs once).
+    if (OriginListed(State::Get().settings.key_passthrough, UrlOrigin(tab->url)))
+      ExecuteScript(tab->id, platform::ReadResource("ui/key-lock.js"));
     if ((State::Get().settings.messages_codes || State::Get().settings.mail_codes) && StartsWith(tab->url, "http")) {
       std::string& nonce = g_otp_nonces[browser->GetIdentifier()];
       nonce = platform::RandomToken();
@@ -7495,12 +7544,25 @@ void Controller::OnLoading(CefRefPtr<CefBrowser> browser, bool loading, bool can
   PushSidebar();
 }
 
+// Every new document starts without key passthrough (key_passthrough.h); on a listed origin, key-lock.js reports
+// its Keyboard Lock from here on.
+void Controller::OnPageStart(CefRefPtr<CefBrowser> browser) {
+  key_pass_.erase(browser->GetIdentifier());
+  Tab* tab = FindTabByBrowser(browser);
+  if (!tab) return;
+  std::string origin = UrlOrigin(browser->GetMainFrame()->GetURL());
+  if (OriginListed(State::Get().settings.key_passthrough, origin))
+    ExecuteScript(tab->id, platform::ReadResource("ui/key-lock.js"));
+  else if (std::any_of(key_pass_lists_.begin(), key_pass_lists_.end(), [&](const std::string& l) { return OriginListed(l, origin); }))
+    ExecuteScript(tab->id, kKeyPassOff);
+}
+
 void Controller::OnDraggableRegions(CefRefPtr<CefBrowser> browser,
                                     const std::vector<CefDraggableRegion>& regions) {
   if (Win* w = WinOfSidebar(browser); w && w->shell) w->shell->SetDraggableRegions(regions);
 }
 
-bool Controller::OnKey(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event) {
+bool Controller::OnKey(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event, double os_time) {
   if (event.type != KEYEVENT_RAWKEYDOWN) return false;
   Tab* key_tab = FindTabByBrowser(browser);
   WinScope scope(this, key_tab && !key_tab->floating ? WinOf(*key_tab) : WinOfSidebar(browser));
@@ -7515,6 +7577,12 @@ bool Controller::OnKey(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event) 
   bool shift = event.modifiers & EVENTFLAG_SHIFT_DOWN;
   bool alt = event.modifiers & EVENTFLAG_ALT_DOWN;
   int key = event.windows_key_code;
+  // A remote screen viewer that holds ⌘Q, ⌘W, ⌘H and ⌘M gets them as key events (key_passthrough.h). OnMenuKey
+  // keeps the app menu off this same press if the page leaves it unhandled.
+  if (PageTakesKey(browser, key, cmd, ctrl, alt, shift)) {
+    key_presses_.PageGot(browser->GetIdentifier(), key, os_time, platform::Uptime());
+    return false;
+  }
   if (const Settings& st = State::Get().settings; DictationAllowed(st) &&
       HotkeyMatches(ParseHotkey(st.dictation_key), key, cmd, event.modifiers & EVENTFLAG_CONTROL_DOWN, alt, shift)) {
     DictationToggle();
@@ -7633,6 +7701,41 @@ bool Controller::OnKey(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event) 
     return true;
   }
   return false;
+}
+
+// The main frame's origin decides, whichever frame has focus: a frame a listed page embeds (its canvas in an iframe,
+// say) gets the keys too, since the listed site chose to put it there. A listed page inside another site's iframe
+// never does: that main frame isn't listed.
+bool Controller::PageTakesKey(CefRefPtr<CefBrowser> browser, int key, bool cmd, bool ctrl, bool alt, bool shift) {
+  if (!browser || !IsPassthroughKey(key, cmd, ctrl, alt, shift)) return false;
+  auto it = key_pass_.find(browser->GetIdentifier());
+  if (it == key_pass_.end() || !(it->second.lock || it->second.asked)) return false;
+  std::string origin = UrlOrigin(browser->GetMainFrame()->GetURL());
+  return origin == it->second.origin && OriginListed(State::Get().settings.key_passthrough, origin);
+}
+
+// |time| is the event the menu is matching, never NSApp.currentEvent, which can already be a later event.
+bool Controller::OnMenuKey(void* window, int key, int native_key, double time) {
+  CefRefPtr<CefBrowser> browser;
+  for (const auto& t : tabs_)
+    if (t.window && t.view && platform::SameWindow(t.window->GetWindowHandle(), window)) browser = t.view->GetBrowser();
+  if (!PageTakesKey(browser, key, true, false, false, false)) return false;
+  if (key_presses_.MenuSaw(browser->GetIdentifier(), key, time, platform::Uptime()) != KeyPressLedger::Menu::kForward)
+    return true;
+  // The menu saw it first, so send it on through Chromium's DevTools input path (CefBrowserHost::SendKeyEvent
+  // does nothing for a Chrome-style window). CDP keys never come back to the menu.
+  std::string letter(1, static_cast<char>(std::tolower(key)));
+  for (const char* type : {"rawKeyDown", "keyUp"}) {
+    auto params = CefDictionaryValue::Create();
+    params->SetString("type", type);
+    params->SetInt("modifiers", 4);  // Meta
+    params->SetInt("windowsVirtualKeyCode", key);
+    params->SetInt("nativeVirtualKeyCode", native_key);  // Without it the key never reaches OnPreKeyEvent.
+    params->SetString("key", letter);
+    params->SetString("code", std::string("Key") + static_cast<char>(key));
+    browser->GetHost()->ExecuteDevToolsMethod(0, "Input.dispatchKeyEvent", params);
+  }
+  return true;
 }
 
 bool Controller::OnGesture(CefRefPtr<CefBrowserView> view, cef_gesture_command_t command) {

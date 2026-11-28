@@ -4,6 +4,8 @@
 #include "include/wrapper/cef_helpers.h"
 
 #include "controller.h"
+#include "key_passthrough.h"
+#include "platform.h"
 #include "shared.h"
 #include "state.h"
 
@@ -126,7 +128,7 @@ bool Client::OnAutoResize(CefRefPtr<CefBrowser> browser, const CefSize& new_size
 
 bool Client::OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event,
                            CefEventHandle os_event, bool* is_keyboard_shortcut) {
-  return Controller::Get()->OnKey(browser, event);
+  return Controller::Get()->OnKey(browser, event, platform::KeyEventTime(os_event));
 }
 
 namespace {
@@ -204,6 +206,22 @@ void Client::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
 void Client::OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool isLoading, bool canGoBack,
                                   bool canGoForward) {
   Controller::Get()->OnLoading(browser, isLoading, canGoBack, canGoForward);
+}
+
+// A key passthrough site (key_passthrough.h) locks the keyboard without asking: listing it said yes. Every
+// other prompt is Chrome's own.
+bool Client::OnShowPermissionPrompt(CefRefPtr<CefBrowser> browser, uint64_t prompt_id, const CefString& requesting_origin,
+                                    uint32_t requested_permissions, CefRefPtr<CefPermissionPromptCallback> callback) {
+  if (requested_permissions != CEF_PERMISSION_TYPE_KEYBOARD_LOCK ||
+      !OriginListed(State::Get().settings.key_passthrough, UrlOrigin(requesting_origin.ToString())))
+    return false;
+  callback->Continue(CEF_PERMISSION_RESULT_ACCEPT);
+  return true;
+}
+
+// A new document (never a same-page navigation) in the main frame.
+void Client::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, TransitionType transition_type) {
+  if (frame->IsMain()) Controller::Get()->OnPageStart(browser);
 }
 
 bool Client::OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
