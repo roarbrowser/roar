@@ -132,7 +132,7 @@ port 9444) started on demand.
   badge while Roar is in the background. Cards last for the session.
 - **Your Claude Code sessions, live in the sidebar.** Turn on Settings > "Show my Claude Code
   sessions in the sidebar" (it adds a hook to `~/.claude/settings.json`). Every session shows its
-  project, what it's doing and whether it needs you; click one running in tmux or cmux to open
+  project, what it's doing and whether it needs you; click one running in tmux to open
   it in its own tab, as a chat or the live terminal, and reply, answer a prompt with 1/2/3, or
   press Esc or ⌃C. Others jump to their window. **Send tab** in that view sends a tab to the
   session's prompt (never ghost tabs); **Side by side** splits it beside your last web page. **New** starts a session in any folder. The hook reports the

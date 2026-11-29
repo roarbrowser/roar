@@ -64,7 +64,7 @@ function llmPicker(sel, after) {
 // |inside|: {tool: element} kept at the end of that tool's card, which then always shows, on this Mac or not
 // (Settings' Hermit service goes in OpenCode's).
 function agentSetup(root, { llm = true, list: asList = false, slot = null, inside = {} } = {}) {
-  root.innerHTML = asList ? `<div class="as-banner" role="status" hidden></div><div class="as-banner as-cmux" role="status" hidden><span></span></div>
+  root.innerHTML = asList ? `<div class="as-banner" role="status" hidden></div>
     <div class="as-order"><p class="empty">Looking for agent tools…</p></div>
     <h3>All agents</h3><div class="vendors"><div class="as-cards"></div><div class="as-slot"></div><div class="as-rest"></div></div>`
     : `${llm ? llmRowHtml() : ''}
@@ -252,14 +252,7 @@ function agentSetup(root, { llm = true, list: asList = false, slot = null, insid
     if (had) (root.querySelector(`[data-key="${CSS.escape(had)}"]`) || sel)?.focus();
   }
 
-  // cmux refusing Roar leaves sessions listed but their terminals unreachable, so it's said here rather than only on opening one.
-  const cmuxNote = (out) => {
-    const why = clSession.error(out), box = root.querySelector('.as-cmux');
-    if (!box) return;
-    box.hidden = !/cmux/.test(why);
-    box.firstElementChild.textContent = why;
-  };
-  const refresh = () => Promise.all([ask({ cmd: 'state' }), ask({ cmd: 'agents.list' }), claudeCliStatus(), asList ? clSession.ctl('', 'cmux').then(cmuxNote) : 0]).then(([s, l, c]) => {
+  const refresh = () => Promise.all([ask({ cmd: 'state' }), ask({ cmd: 'agents.list' }), claudeCliStatus()]).then(([s, l, c]) => {
     st = typeof s === 'string' ? JSON.parse(s) : s;
     clients = l || [];
     cli = c;

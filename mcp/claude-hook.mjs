@@ -6,16 +6,15 @@
 //   roar-mcp agent-hooks install|uninstall|status [tool]   adds/removes the hooks in each CLI's config
 //   roar-mcp claude-hooks install|uninstall|status         the same for Claude Code only
 //   roar-mcp claude-ctl new <folder> [first prompt] [tool] [dashboard base]   starts that CLI (default
-//                                              claude) there (cmux, else tmux, else Terminal; Windows: wt.exe,
+//                                              claude) there (tmux, else Terminal; Windows: wt.exe,
 //                                              else a console); tool=hermes opens its dashboard /chat instead
 //   roar-mcp claude-ctl tools                  prints the installed CLIs' ids, one per line, plus hermes
 //                                              when reachable (its gateway runs here, or a remote connection file)
-//   roar-mcp claude-ctl cmux                   whether Roar can drive cmux: ok, none, or why not
 //   roar-mcp claude-ctl opencode-server        the URL a running OpenCode terminal uses, or nothing
 //   roar-mcp claude-ctl chat <session> [process start ms]   the session as chat JSON (mcp/agent-chat.mjs)
 //   roar-mcp claude-ctl focus|screen|send <session> [text|key:<name>]
 //                                              brings the session's terminal forward, prints its screen,
-//                                              or types into it (tmux and cmux only)
+//                                              or types into it (tmux only)
 // Roar reads the folder every few seconds (Controller::ClaudeTick). Only the latest prompt,
 // the current tool and the session state are kept; never the conversation.
 import { readFileSync, writeFileSync, writeSync, mkdirSync, rmSync, renameSync, existsSync, copyFileSync, readdirSync, statSync } from 'node:fs';
@@ -162,7 +161,7 @@ export function chatLabel(env = process.env, home = homedir()) {
   return title || [folder, sid.slice(0, 8)].filter(Boolean).join(' · ');
 }
 
-const WAITING = 'Done, waiting for you';  // An idle session Roar can type into (tmux/cmux).
+const WAITING = 'Done, waiting for you';  // An idle session Roar can type into (tmux).
 export function update(prev, ev, now, tool = 'claude') {
   const s = { ...prev, id: keyOf(tool, ev.session_id), sid: ev.session_id, tool, cwd: ev.cwd || prev.cwd || '', updated: now };
   if (ev.hook_event_name === 'UserPromptSubmit') s.first ||= short(userText(ev.prompt), 60);
@@ -215,8 +214,6 @@ export function where(env = process.env) {
     t.tmux = { bin: which('tmux'), socket: env.TMUX.split(',')[0], pane: env.TMUX_PANE };
     try { t.tmux.session = execFileSync(t.tmux.bin, ['-S', t.tmux.socket, 'display', '-p', '-t', env.TMUX_PANE, '#{session_name}'], { encoding: 'utf8', timeout: 2000 }).trim(); } catch {}
   }
-  if (env.CMUX_WORKSPACE_ID && env.CMUX_SURFACE_ID)
-    t.cmux = { bin: env.CMUX_BUNDLED_CLI_PATH || '/Applications/cmux.app/Contents/Resources/bin/cmux', workspace: env.CMUX_WORKSPACE_ID, surface: env.CMUX_SURFACE_ID };
   if (env.WEZTERM_PANE) t.wezterm = { pane: env.WEZTERM_PANE };
   if (env.KITTY_WINDOW_ID) t.kitty = { window: env.KITTY_WINDOW_ID, socket: env.KITTY_LISTEN_ON || '' };
   t.app = env.__CFBundleIdentifier || TERM_APPS[env.TERM_PROGRAM] || (env.KITTY_WINDOW_ID ? 'net.kovidgoyal.kitty' : '');
@@ -281,7 +278,7 @@ function hook(tool, argEvent) {
     const w = where();
     next.term = ev.watch ? { pid: w.pid } : w;
   }
-  next.live = !!(next.term.tmux?.pane || next.term.cmux);
+  next.live = !!next.term.tmux?.pane;
   if (!next.live && next.doing === WAITING) next.doing = 'Done';  // Roar can't type its reply; that goes in its own app.
   const tmp = `${file}.${process.pid}.tmp`;  // One per hook process, so concurrent hooks never share it.
   try {
@@ -380,27 +377,14 @@ function hooks(cmd, action, exe, only) {
 // names a program or reaches a shell or AppleScript unchecked: binaries come from fixed paths,
 // and every other field must match a strict pattern.
 const TMUX = ['/opt/homebrew/bin/tmux', '/usr/local/bin/tmux', '/usr/bin/tmux'].find((p) => existsSync(p));
-// ROAR_NO_CMUX: tests stay out of a real cmux. ROAR_TEST_CMUX: tests stand in a fake one.
-const CMUX = process.env.ROAR_TEST_CMUX || (process.env.ROAR_NO_CMUX ? '' : '/Applications/cmux.app/Contents/Resources/bin/cmux');
-// cmux's own refusals, as the fix for each. Its default Socket control admits only processes it started, and a Roar opened
-// from the Dock, Finder or a Sparkle update isn't one, however well it works from a cmux shell.
-const CMUX_REFUSED = [
-  [/ERROR: Access denied - only processes started inside cmux/, 'cmux is blocking Roar. In cmux, open Settings > Automation and set Socket control to Password.'],
-  [/ERROR: (Invalid password|Authentication required|Password mode is enabled)/, 'Roar can’t sign in to cmux. In cmux, open Settings > Automation and set the socket password again.'],
-];
-export const explain = (msg) => CMUX_REFUSED.find(([re]) => re.test(msg))?.[1] || msg;
 const ok = (v, re) => typeof v === 'string' && re.test(v);
 const run1 = (bin, args, timeout = 5000) => execFileSync(bin, args, { encoding: 'utf8', timeout });
 // 60 s: the first AppleScript call waits on macOS's Automation prompt until the person answers.
 const osa = (script) => run1('osascript', ['-e', script], 60000);
-const CMUX_APP = 'com.cmuxterm.app';
 const WEZTERM = '/Applications/WezTerm.app/Contents/MacOS/wezterm', KITTEN = '/Applications/kitty.app/Contents/MacOS/kitten';
-// Each key as [tmux keys, cmux keys]; send-now is Claude Code's "ctrl+x ctrl+s to send now" for a queued message.
-const KEYS = { enter: [['Enter'], ['enter']], escape: [['Escape'], ['escape']], up: [['Up'], ['up']], down: [['Down'], ['down']], tab: [['Tab'], ['tab']],
-  left: [['Left'], ['left']], right: [['Right'], ['right']], backspace: [['BSpace'], ['backspace']], 'shift-tab': [['BTab'], ['shift+tab']],
-  'ctrl-c': [['C-c'], ['ctrl+c']], 'send-now': [['C-x', 'C-s'], ['ctrl+x', 'ctrl+s']],
-  // shortcut: cmux page key names unverified; check `cmux send-key` if wheel scrolling fails under cmux.
-  pgup: [['PPage'], ['pageup']], pgdn: [['NPage'], ['pagedown']] };
+// Each key as tmux keys; send-now is Claude Code's "ctrl+x ctrl+s to send now" for a queued message.
+const KEYS = { enter: ['Enter'], escape: ['Escape'], up: ['Up'], down: ['Down'], tab: ['Tab'], left: ['Left'], right: ['Right'],
+  backspace: ['BSpace'], 'shift-tab': ['BTab'], 'ctrl-c': ['C-c'], 'send-now': ['C-x', 'C-s'], pgup: ['PPage'], pgdn: ['NPage'] };
 
 const sq = (v) => `'${String(v).replace(/'/g, `'\\''`)}'`;  // One shell word.
 // Each CLI's binary: PATH, then the usual bin folders and Claude Code's own install spot (a GUI
@@ -433,7 +417,7 @@ const hermesUrl = () => [String(hermesJson(join(DATA, 'state.json'))?.hermesUrl 
   hermesRemoteUrl()].find((x) => /^https?:\/\/\S+$/.test(x)) || '';
 
 // Windows: a Windows Terminal tab when wt.exe is installed, else the CLI in its own console.
-// shortcut: no live view, input or focus on Windows (that needs tmux/cmux); a ConPTY host would add them.
+// shortcut: no live view, input or focus on Windows (that needs tmux); a ConPTY host would add them.
 function startWindows(dir, bin, args, name) {
   // A .cmd shim runs through cmd.exe, which re-parses its arguments: keep such a prompt out of it.
   if (/\.cmd$/i.test(bin) && args.some((a) => /["%^&|<>!\r\n]/.test(a))) throw new Error('this prompt has characters cmd.exe would run; start without it');
@@ -462,18 +446,14 @@ function start(dir, prompt, tool = 'claude', base = '') {
   const now = Date.now(), stub = { id: `new-${now}`, tool, cwd: dir, project: name, state: 'starting', doing: 'Starting…', started: now, updated: now, live: true, term: {} };
   // OpenCode's session may report another folder (its server's), so the event can't match this stand-in by cwd.
   if (tool === 'opencode') cmd = `ROAR_STUB=${stub.id} ${cmd}`;
-  if (existsSync(CMUX)) {
-    const out = run1(CMUX, ['new-workspace', '--name', name, '--cwd', dir, '--command', cmd, '--focus', 'false']);
-    const ws = /workspace:\d+/.exec(out)?.[0];
-    if (ws) stub.term.cmux = { workspace: ws, surface: '' };
-  } else if (TMUX) {
+  if (TMUX) {
     const pane = run1(TMUX, ['new-session', '-d', '-P', '-F', '#{pane_id} #{socket_path}', '-s', `${tool}-${name.replace(/[^\w-]/g, '-')}-${now % 100000}`, '-c', dir, cmd]).trim().split(' ');
     stub.term.tmux = { pane: pane[0], socket: pane[1] };
   } else {
     osa(`tell application "Terminal" to do script ${JSON.stringify(`cd ${sq(dir)} && ${cmd}`)}`);
     return 'terminal';
   }
-  if (!stub.term.cmux && !stub.term.tmux) return 'started';
+  if (!stub.term.tmux) return 'started';
   mkdirSync(DIR, { recursive: true });
   const f = join(DIR, stub.id + '.json');  // temp + rename: Roar polls this folder and must never read half a file
   writeFileSync(f + '.tmp', JSON.stringify(stub)), renameSync(f + '.tmp', f);
@@ -489,7 +469,7 @@ export function hermesPaneCommand(bin, prompt, url, shell) {
 }
 
 // Hermes Start: a terminal running hermes (or its dashboard, see hermesPaneCommand) in whichever
-// environment is here: a cmux workspace, else a tmux session, else Terminal (Windows: open the URL and
+// environment is here: a tmux session, else Terminal (Windows: open the URL and
 // answer). The folder is kept as the session's work folder; a stand-in row waits for the real session,
 // like the CLIs' new-* rows.
 function startHermes(dir, prompt, base) {
@@ -500,11 +480,7 @@ function startHermes(dir, prompt, base) {
   const now = Date.now(), stub = { id: `new-${now}`, tool: 'hermes', cwd: dir, project: isScratch(dir) ? scratchName(prompt) : basename(dir) || 'hermes', state: 'starting', doing: bin ? 'Starting Hermes…' : 'Opening Hermes…', started: now, updated: now, live: true, term: {} };
   if (WIN) { spawn('cmd.exe', ['/d', '/c', 'start', '/min', '', `${u}/chat`], { detached: true, stdio: 'ignore' }).unref(); return 'terminal'; }
   const cmd = hermesPaneCommand(bin, prompt, u, process.env.SHELL || '/bin/bash');
-  if (existsSync(CMUX)) {
-    const out = run1(CMUX, ['new-workspace', '--name', stub.project, '--cwd', dir, '--command', cmd, '--focus', 'false']);
-    const ws = /workspace:\d+/.exec(out)?.[0];
-    if (ws) stub.term.cmux = { workspace: ws, surface: '' };
-  } else if (TMUX) {
+  if (TMUX) {
     const pane = run1(TMUX, ['new-session', '-d', '-P', '-F', '#{pane_id} #{socket_path}', '-s', `hermes-${now % 100000}`, '-c', dir, cmd]).trim().split(' ');
     stub.term.tmux = { pane: pane[0], socket: pane[1] };
   } else {
@@ -524,34 +500,24 @@ function ctl(action, id, arg, arg2, arg3) {
     // The server a running terminal connects to, for Settings to offer: OpenCode keeps no setting for it.
     return /(?:^|\/)opencode\b.*\s--server[= ](https?:\/\/\S+)/m.exec(run1('ps', ['-axo', 'command']))?.[1] || '';
   }
-  if (action === 'cmux') {
-    // Whether Roar can drive cmux: ok, none (not installed or not running), or the refusal as an error.
-    if (!CMUX || !existsSync(CMUX)) return 'none';
-    try { run1(CMUX, ['ping']); return 'ok'; }
-    catch (e) { const raw = e.stderr?.toString().trim() || e.message; if (explain(raw) !== raw) throw e; return 'none'; }
-  }
   if (!/^[\w-]+$/.test(id || '')) throw new Error('bad session id');
   const s = JSON.parse(readFileSync(join(DIR, id + '.json'), 'utf8')), t = s.term || {};
   const tm = TMUX && ok(t.tmux?.socket, /^\/[\w./-]+$/) && ok(t.tmux?.pane, /^%\d+$/) && { ...t.tmux, bin: TMUX };
   if (tm && !ok(tm.session || 'x', /^[\w.-]+$/)) delete tm.session;
-  const cx = existsSync(CMUX) && ok(t.cmux?.workspace, /^[\w:-]+$/) && ok(t.cmux?.surface ?? '', /^[\w:-]*$/) && { ...t.cmux, bin: CMUX };
-  const sf = cx && cx.surface ? ['--surface', cx.surface] : [];
   const tx = tm ? ['-S', tm.socket] : [];
   if (action === 'screen') {
     // 'color' keeps the SGR escapes (the full view renders them); the chat parser wants plain text.
     if (tm) return run1(tm.bin, [...tx, 'capture-pane', '-p', '-J', ...(arg === 'color' ? ['-e'] : []), '-t', tm.pane, '-S', '-2000']);
-    if (cx) return run1(cx.bin, ['read-screen', '--workspace', cx.workspace, ...sf, '--lines', '2000']);
     throw new Error('no live view for this terminal');
   }
   if (action === 'chat') {
     let screen = '';
-    try { screen = tm || cx ? ctl('screen', id) : ''; } catch {}
+    try { screen = tm ? ctl('screen', id) : ''; } catch {}
     return JSON.stringify(chat(s, +arg || 0, screen, describe));
   }
   if (action === 'paste') {
     // Pasted text as one bracketed paste, so its newlines don't each press Enter (claude.html's typeable terminal).
     if (tm) { execFileSync(tm.bin, [...tx, 'load-buffer', '-b', 'roar-paste', '-'], { input: String(arg || ''), timeout: 5000 }); return run1(tm.bin, [...tx, 'paste-buffer', '-p', '-d', '-b', 'roar-paste', '-t', tm.pane]); }
-    if (cx) return run1(cx.bin, ['send', '--workspace', cx.workspace, ...sf, '--', String(arg || '')]);
     throw new Error('this terminal does not take input from Roar');
   }
   if (action === 'running') {
@@ -574,17 +540,16 @@ function ctl(action, id, arg, arg2, arg3) {
     // A name given in Roar reaches Claude Code as /rename (its title and /resume list). Only into an idle
     // prompt: a working session would queue it as a message, one asking for approval would type into the menu.
     // Other CLIs have no rename command.
-    if ((s.tool || 'claude') !== 'claude' || s.state !== 'idle' || !(tm || cx)) return '';
+    if ((s.tool || 'claude') !== 'claude' || s.state !== 'idle' || !tm) return '';
     ctl('send', id, '/rename ' + String(arg || '').replace(/\s+/g, ' ').trim().slice(0, 80));
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400);  // Let the / menu filter before Enter (cl-session.js reply).
     return ctl('send', id, 'key:enter');
   }
   if (action === 'quit') {
-    // Ends the session: closes its tmux pane or cmux surface, which ends the CLI. The row goes only once the
+    // Ends the session: closes its tmux pane, which ends the CLI. The row goes only once the
     // CLI's process is gone (SIGTERM after 3 s, SIGKILL after 5 s); .ended keeps a late hook from bringing it back.
     if (tm) run1(tm.bin, [...tx, 'kill-pane', '-t', tm.pane]);
-    else if (cx && cx.surface) run1(cx.bin, ['close-surface', '--workspace', cx.workspace, ...sf]);
-    else throw new Error('Roar can only end sessions it can type into (tmux or cmux)');
+    else throw new Error('Roar can only end sessions it can type into (tmux)');
     const pid = t.pid > 1 ? t.pid : 0;
     const gone = () => { try { process.kill(pid, 0); return false; } catch (e) { return e.code === 'ESRCH'; } };
     const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -600,17 +565,15 @@ function ctl(action, id, arg, arg2, arg3) {
   }
   if (action === 'send') {
     let key = /^key:(.+)$/.exec(arg || '')?.[1];
-    // ctrl-<letter>, from the typeable terminal: tmux C-x, cmux ctrl+x.
+    // ctrl-<letter>, from the typeable terminal: tmux C-x.
     const ctrl = /^ctrl-([a-z])$/.exec(key || '')?.[1];
-    if (ctrl && !KEYS[key]) KEYS[key] = [['C-' + ctrl], ['ctrl+' + ctrl]];
+    if (ctrl && !KEYS[key]) KEYS[key] = ['C-' + ctrl];
     if (key && !KEYS[key]) throw new Error('unknown key');
-    if (tm) return run1(tm.bin, key ? [...tx, 'send-keys', '-t', tm.pane, ...KEYS[key][0]] : [...tx, 'send-keys', '-t', tm.pane, '-l', '--', arg]);
-    if (cx && key) return KEYS[key][1].map((k) => run1(cx.bin, ['send-key', '--workspace', cx.workspace, ...sf, k])).join('');
-    if (cx) return run1(cx.bin, ['send', '--workspace', cx.workspace, ...sf, '--', arg]);
+    if (tm) return run1(tm.bin, key ? [...tx, 'send-keys', '-t', tm.pane, ...KEYS[key]] : [...tx, 'send-keys', '-t', tm.pane, '-l', '--', arg]);
     throw new Error('this terminal does not take input from Roar');
   }
   if (tm) run1(tm.bin, [...tx, 'select-window', '-t', tm.pane]), run1(tm.bin, [...tx, 'select-pane', '-t', tm.pane]);
-  return focus(s, focusTarget(s, tm, cx));
+  return focus(s, focusTarget(s, tm));
 }
 
 // The bundle id of the app a process runs under: up the parent pids to the first *.app.
@@ -625,12 +588,9 @@ export function appOf(pid) {
   return '';
 }
 
-const cmuxHas = (ws) => { try { return run1(CMUX, ['workspace', 'list', '--json', '--id-format', 'both']).includes(`"${ws}"`); } catch { return false; } };
-
 // Where focus goes, worked out without touching any window. An attached tmux session is shown by
-// whichever terminal its client runs in; the cmux ids stored with it came from the shell that
-// started the tmux server and count only when that client is cmux or the workspace still exists.
-export function focusTarget(s, tm, cx) {
+// whichever terminal its client runs in (Hyper, Terminal, iTerm2...).
+export function focusTarget(s, tm) {
   const t = s.term || {};
   let tty = ok(t.tty, /^ttys?\d+$/) ? t.tty : '', app = ok(t.app, /^[\w.-]+$/) ? t.app : '';
   if (tm) {
@@ -640,11 +600,9 @@ export function focusTarget(s, tm, cx) {
     const [ctty, cpid] = run1(tm.bin, [...tx, 'list-clients', '-t', session, '-F', '#{client_tty} #{client_pid}']).trim().split('\n')[0].split(' ');
     let capp = '';
     try { capp = appOf(cpid); } catch {}
-    if (capp && capp !== CMUX_APP) return { how: 'app', app: capp, tty: ctty.replace(/^\/dev\//, '') };
-    if (cx && (capp === CMUX_APP || cmuxHas(cx.workspace))) return { how: 'cmux', workspace: cx.workspace, surface: cx.surface, app: CMUX_APP };
-    if (capp) return { how: 'app', app: capp };
+    if (capp) return { how: 'app', app: capp, tty: ctty.replace(/^\/dev\//, '') };
     tty = '';  // Claude's pane tty belongs to tmux, not to any terminal tab.
-  } else if (cx) return { how: 'cmux', workspace: cx.workspace, surface: cx.surface, app: CMUX_APP };
+  }
   const wez = ok(t.wezterm?.pane, /^\d+$/) && existsSync(WEZTERM) ? t.wezterm.pane : '';
   const kitty = ok(t.kitty?.window, /^\d+$/) && ok(t.kitty?.socket, /^unix:[\w./@-]+$/) && existsSync(KITTEN) ? t.kitty : null;
   return { how: 'app', app, tty, wez, kitty, cwd: ok(s.cwd, /^\/[^\0]*$/) ? s.cwd : '' };
@@ -652,18 +610,10 @@ export function focusTarget(s, tm, cx) {
 
 function focus(s, f) {
   if (f.how === 'attach') {
-    // Detached: open a terminal on it. cmux when it's installed, else Terminal.
+    // Detached: open Terminal on it.
     const t = s.term.tmux, cmd = `${TMUX} -S ${t.socket} attach -t ${JSON.stringify(ok(t.session, /^[\w.-]+$/) ? t.session : t.pane)}`;
-    if (existsSync(CMUX)) run1(CMUX, ['new-workspace', '--name', s.project, '--command', cmd, '--focus', 'true']), run1('open', ['-b', CMUX_APP]);
-    else osa(`tell application "Terminal" to do script ${JSON.stringify(cmd)}`), osa('tell application "Terminal" to activate');
+    osa(`tell application "Terminal" to do script ${JSON.stringify(cmd)}`), osa('tell application "Terminal" to activate');
     return 'attached';
-  }
-  if (f.how === 'cmux') {
-    try {
-      run1(CMUX, ['select-workspace', '--workspace', f.workspace]);
-      if (f.surface) run1(CMUX, ['focus-panel', '--panel', f.surface, '--workspace', f.workspace]);
-    } catch {}  // A stale workspace: bringing cmux forward is the best left.
-    return run1('open', ['-b', f.app]), 'focused';
   }
   const { app, tty } = f;
   // AppleScript brings the app forward only when a tab matched, and says whether one did.
@@ -709,7 +659,7 @@ export async function run(args, exe) {
   if (args[0] === 'claude-ctl') {
     // writeSync: the compiled roar-mcp (bun) dropped the tail of a large async stdout write into Roar's pipe.
     try { writeSync(1, String((args[1] === 'chat' ? await chatReply(args[2], args[3]) : ctl(args[1], args[2], args[3], args[4], args[5])) ?? '')); }
-    catch (e) { writeSync(1, 'error: ' + explain(e.stderr?.toString().trim() || e.message)); process.exitCode = 1; }
+    catch (e) { writeSync(1, 'error: ' + (e.stderr?.toString().trim() || e.message)); process.exitCode = 1; }
     return;
   }
   if (args[0] === 'claude-hook') return hook('claude');

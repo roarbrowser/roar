@@ -19,7 +19,7 @@ const items = [
 const r = (a, w) => JSON.stringify(alertSession(a, items, w));
 
 check(r({ level: 'done', session: 'a' }) === '{"reply":"a"}', 'hook done card replies to its own session');
-check(r({ level: 'done', session: 'b' }) === '{}', 'a session with no tmux/cmux and no known terminal gets nothing');
+check(r({ level: 'done', session: 'b' }) === '{}', 'a session with no tmux and no known terminal gets nothing');
 check(r({ level: 'done', session: 'gone' }) === '{}', 'an ended session gets nothing');
 check(r({ level: 'done', session: '', pid: 300 }) === '{"reply":"c"}', 'notify_user done card finds its session by agent pid');
 check(r({ level: 'done', session: '', pid: 999 }) === '{}', 'an unknown pid gets nothing');

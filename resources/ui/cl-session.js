@@ -112,7 +112,7 @@ const clGroups = (rows, keyOf, order = []) => {
 // Names given in Roar (settings.agentNames, {sessionId: name}) win over the CLI's own.
 const agentNames = (s) => { try { const m = JSON.parse(s?.settings?.agentNames || '{}'); return m && typeof m === 'object' && !Array.isArray(m) ? m : {}; } catch { return {}; } };
 // What a done or needs-you card offers for the session that posted it (the hook card's own session, else the one
-// whose agent pid sent notify_user): {reply: id} when Roar can type into it (tmux/cmux), {term: id}
+// whose agent pid sent notify_user): {reply: id} when Roar can type into it (tmux), {term: id}
 // when it runs in a terminal app Roar can only bring forward, else {}. |win|: no focus on Windows.
 const alertSession = (a, items, win = false) => {
   // A needs-you card that asks its own question (buttons, or its own Reply) keeps those.

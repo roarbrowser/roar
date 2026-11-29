@@ -1,6 +1,6 @@
 // OpenCode 2 in Roar's sidebar. OpenCode has no shell hooks and its sessions live in a server, often on another
 // computer, so a server plugin would report to the wrong Roar. This TUI plugin runs in the terminal instead: it sees the
-// terminal's environment (where() finds its cmux or tmux pane) and turns the server's events into the Claude-shaped
+// terminal's environment (where() finds its tmux pane) and turns the server's events into the Claude-shaped
 // events `roar-mcp agent-hook opencode` reads. hooksFor writes it to <config>/roar-plugin/tui.js and lists that
 // folder in cli.json, which OpenCode keeps loaded with --server (https://opencode.ai/v2/docs/build/plugins/cli/).
 // A session this terminal shows gets its pane; any other running on the server is `watch`: a row Roar can't type into.

@@ -5,7 +5,7 @@
 <title>Agent session</title>
 <link rel="stylesheet" href="roar.css">
 <style>
-/* One agent session (any hooked CLI), live: its terminal screen (tmux or cmux) and a reply box. */
+/* One agent session (any hooked CLI), live: its terminal screen (tmux) and a reply box. */
 body { background: var(--panel); margin: 0; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
 header { display: flex; align-items: center; gap: 10px; padding: 14px 20px 10px; }
 h1 { margin: 0; font: 800 22px/1.1 var(--round); letter-spacing: -.01em; }
@@ -173,7 +173,7 @@ async function meta() {
   $('state').textContent = [STATES[st] || st, c.doing || (c.prompt || '').split('\n')[0]].filter(Boolean).join(' · ');
   $('dot').className = 'dot ' + st;
   $('reply').hidden = $('screen').hidden = keys.hidden = $('chatform').hidden = $('end').hidden = !c.live;
-  // Not in tmux or cmux (the Claude app, a plain terminal, any Windows session): Roar can't type into it, so say where to reply.
+  // Not in tmux (the Claude app, a plain terminal, any Windows session): Roar can't type into it, so say where to reply.
   const app = APP_NAMES[c.term?.app] || '';
   $('elsewhere').hidden = c.live;
   $('elsewhere-why').textContent = `Roar can't type into this session. Reply in ${app || 'the window it runs in'}.`;

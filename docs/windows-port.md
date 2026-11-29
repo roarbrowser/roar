@@ -118,8 +118,8 @@ ships without the filter patch, with agents off until Settings turns them on (si
 |---|---|---|---|
 | Session dir | `~/Library/Application Support/Roar/claude-sessions` | `%APPDATA%\Roar\claude-sessions` | written |
 | CLI lookup | PATH split on `:`; bare names | PATH split on `;`; `.exe` and npm `.cmd` shims | written |
-| Start a session (`claude-ctl new`) | cmux, else tmux, else Terminal via `osascript` | `wt.exe -w new new-tab --title <project> -d <dir> -- <cli> <args>` (`;` escaped for wt); without Windows Terminal the CLI is spawned detached in its own console (`cmd /d /c` for `.cmd` shims, which refuse prompts containing cmd metacharacters) | written |
-| Live screen / send keys / focus | tmux `capture-pane`/`send-keys`, cmux, AppleScript tab search | none yet: needs Roar to host the CLI in a ConPTY (`CreatePseudoConsole`) or a wt extension; `ctl` returns the existing "no live view" errors | TODO |
+| Start a session (`claude-ctl new`) | tmux, else Terminal via `osascript` | `wt.exe -w new new-tab --title <project> -d <dir> -- <cli> <args>` (`;` escaped for wt); without Windows Terminal the CLI is spawned detached in its own console (`cmd /d /c` for `.cmd` shims, which refuse prompts containing cmd metacharacters) | written |
+| Live screen / send keys / focus | tmux `capture-pane`/`send-keys`, AppleScript tab search | none yet: needs Roar to host the CLI in a ConPTY (`CreatePseudoConsole`) or a wt extension; `ctl` returns the existing "no live view" errors | TODO |
 | Terminal identification (`where`) | `ps`, `__CFBundleIdentifier`, TERM_PROGRAM | `WT_SESSION` exists but wt has no API to focus a given tab | TODO |
 | Hook commands in CLI configs | `"<path>/roar-mcp" agent-hook …` | same, `roar-mcp.exe`; the `OURS` matcher already accepts a quoted path | written |
 | `roar-mcp` launching Roar | `open -a Roar.app`, `pgrep` | spawns `Roar.exe` beside `roar-mcp.exe` | written |

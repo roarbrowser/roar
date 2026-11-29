@@ -15,7 +15,7 @@ cdpAuth(data);
 const home = join(data, 'home');
 mkdirSync(join(home, '.config/opencode'), { recursive: true });  // Roar connects a CLI whose config folder exists.
 const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, '.config'), ROAR_DATA_DIR: data, ROAR_UI_CDP: '1' };
-for (const k of ['CMUX_SURFACE_ID', 'CMUX_WORKSPACE_ID', 'TMUX', 'TMUX_PANE']) delete env[k];
+for (const k of ['TMUX', 'TMUX_PANE']) delete env[k];
 const port = await new Promise((ok) => { const s = createServer().listen(0, '127.0.0.1', () => { const p = String(s.address().port); s.close(() => ok(p)); }); });
 env.ROAR_CDP_PORT = port;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

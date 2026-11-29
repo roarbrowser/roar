@@ -9,7 +9,7 @@ import { hermesPaneCommand } from '../mcp/claude-hook.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const HOME = mkdtempSync(join(tmpdir(), 'roar-hook-')), DATA = join(HOME, 'data');
-const env = { ...process.env, HOME, ROAR_DATA_DIR: DATA, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', COPILOT_HOME: '', TMUX: '', CMUX_WORKSPACE_ID: '' };
+const env = { ...process.env, HOME, ROAR_DATA_DIR: DATA, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', COPILOT_HOME: '', TMUX: '' };
 delete env.CLAUDE_CONFIG_DIR; delete env.CODEX_HOME; delete env.COPILOT_HOME;
 const EXE = join(ROOT, 'mcp/roar-mcp.mjs');
 const mcp = (args, input) => execFileSync('node', [EXE, ...args], { env, input: input && JSON.stringify(input), encoding: 'utf8' });
@@ -36,7 +36,7 @@ const cases = [
   ['claude', [], { session_id: 'c1', cwd: '/w/alpha', hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: '/w/alpha/x.c' } }, 'c1', { doing: 'Editing x.c' }],
   ['codex', [], { session_id: 'c1', cwd: '/w/beta', hook_event_name: 'SessionStart', model: 'gpt' }, 'codex-c1', { tool: 'codex', sid: 'c1', state: 'idle', project: 'beta' }],
   ['codex', [], { session_id: 'c1', cwd: '/w/beta', hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'rm -rf build' } }, 'codex-c1', { state: 'needs_you', doing: 'Asks to run rm -rf build' }],
-  ['codex', [], { session_id: 'c1', cwd: '/w/beta', hook_event_name: 'Stop' }, 'codex-c1', { state: 'idle', doing: 'Done' }],  // Not in tmux/cmux: Roar can't reply, so no "waiting for you".
+  ['codex', [], { session_id: 'c1', cwd: '/w/beta', hook_event_name: 'Stop' }, 'codex-c1', { state: 'idle', doing: 'Done' }],  // Not in tmux: Roar can't reply, so no "waiting for you".
   ['gemini', [], { session_id: 'g1', cwd: '/w/gamma', hook_event_name: 'BeforeAgent', prompt: 'explain' }, 'gemini-g1', { tool: 'gemini', state: 'working', prompt: 'explain' }],
   ['gemini', [], { session_id: 'g1', cwd: '/w/gamma', hook_event_name: 'BeforeTool', tool_name: 'read_file', tool_input: { file_path: '/w/gamma/a.md' } }, 'gemini-g1', { doing: 'Reading a.md' }],
   ['gemini', [], { session_id: 'g1', cwd: '/w/gamma', hook_event_name: 'Notification', notification_type: 'ToolPermission', message: 'Allow shell?' }, 'gemini-g1', { state: 'needs_you', doing: 'Allow shell?' }],
@@ -144,12 +144,12 @@ check(/^installed$/m.test(mcp(['claude-hooks', 'install'])), 'claude-hooks still
   check(/^claude installed$/m.test(mcp(['agent-hooks', 'status'])), 'reinstalling fixes outdated hooks');
 }
 
-// claude-ctl tools/new: a stub CLI on PATH, run in a scratch tmux server (never cmux, never a real CLI).
+// claude-ctl tools/new: a stub CLI on PATH, run in a scratch tmux server (never a real CLI).
 // PATH comes first, so the stub wins over a real codex in /opt/homebrew/bin.
 const BIN = join(HOME, 'bin'), WORK = join(HOME, 'work'), ARGS = join(HOME, 'args.txt');
 mkdirSync(BIN); mkdirSync(WORK);
 writeFileSync(join(BIN, 'codex'), `#!/bin/sh\nprintf '%s|' "$@" > ${ARGS}\nexec cat\n`, { mode: 0o755 });
-const ctlEnv = { ...env, PATH: `${BIN}:/usr/bin:/bin`, ROAR_NO_CMUX: '1', TMUX_TMPDIR: HOME };
+const ctlEnv = { ...env, PATH: `${BIN}:/usr/bin:/bin`, TMUX_TMPDIR: HOME };
 const ctl = (...a) => execFileSync(process.execPath, [EXE, 'claude-ctl', ...a], { env: ctlEnv, encoding: 'utf8' });
 check(ctl('tools').split('\n').includes('codex'), 'tools lists a CLI found on PATH');
 let id = '';
@@ -162,19 +162,25 @@ let unk = '';
 try { ctl('new', WORK, '', 'nope'); } catch (e) { unk = e.stdout; }
 check(unk === 'error: unknown agent CLI', 'unknown CLI refused');
 try { execFileSync('tmux', ['-S', stub.term.tmux.socket, 'kill-server']); } catch {}
-// cmux refusing Roar, with its real wording (a Roar not started from a cmux shell, then a bad password).
-const fakeCmux = (say, code = 1) => { const f = join(HOME, 'fake-cmux'); writeFileSync(f, `#!/bin/sh\n${say ? `echo ${JSON.stringify(say)} >&2\n` : 'echo PONG\n'}exit ${code}\n`, { mode: 0o755 }); return { ...ctlEnv, ROAR_TEST_CMUX: f }; };
+// No cmux (Roar dropped it): a `cmux` on PATH that logs each call and fails like one with no app running, the env a
+// cmux shell sets, and a session file an older Roar wrote with cmux ids. Nothing reaches cmux and no answer names it.
+const CMUXCALLS = join(HOME, 'cmux-calls.txt');
+writeFileSync(join(BIN, 'cmux'), `#!/bin/sh\necho "$*" >> ${CMUXCALLS}\necho 'Error: No live cmux socket found.' >&2\nexit 1\n`, { mode: 0o755 });
+const cmuxEnv = { ...ctlEnv, CMUX_WORKSPACE_ID: 'workspace:7', CMUX_SURFACE_ID: 'surface:7', CMUX_BUNDLED_CLI_PATH: join(BIN, 'cmux') };
 const ctlWith = (e, ...a) => { try { return execFileSync(process.execPath, [EXE, 'claude-ctl', ...a], { env: e, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch (x) { return x.stdout; } };
-const denied = fakeCmux('Error: ERROR: Access denied - only processes started inside cmux can connect');
-writeFileSync(join(DATA, 'claude-sessions', 'cx1.json'), JSON.stringify({ id: 'cx1', sid: 'cx1', tool: 'claude', term: { cmux: { workspace: 'W', surface: 'S' } } }));
-check(ctlWith(denied, 'screen', 'cx1') === 'error: cmux is blocking Roar. In cmux, open Settings > Automation and set Socket control to Password.', 'cmux denied: says what to change, not its raw error');
-check(ctlWith(denied, 'cmux') === 'error: cmux is blocking Roar. In cmux, open Settings > Automation and set Socket control to Password.', 'cmux check reports the block');
-for (const say of ['Error: ERROR: Invalid password', 'Error: ERROR: Password mode is enabled but no socket password is configured in Settings.', 'ERROR: Authentication required'])
-  check(/^error: Roar can’t sign in to cmux/.test(ctlWith(fakeCmux(say), 'cmux')), `password trouble explained: ${say.slice(-24)}`);
-check(ctlWith(fakeCmux(''  , 0), 'cmux') === 'ok', 'cmux answering: ok');
-check(ctlWith(fakeCmux('Error: Socket not found at /x'), 'cmux') === 'none', 'cmux not running: no warning');
-check(ctlWith(ctlEnv, 'cmux') === 'none', 'no cmux: no warning');
-check(ctlWith(fakeCmux('Error: disk on fire'), 'screen', 'cx1') === 'error: Error: disk on fire', 'other errors pass through');
+writeFileSync(join(DATA, 'claude-sessions', 'cx1.json'), JSON.stringify({ id: 'cx1', sid: 'cx1', tool: 'claude', state: 'idle', term: { cmux: { workspace: 'W', surface: 'S' } } }));
+check(ctlWith(cmuxEnv, 'screen', 'cx1') === 'error: no live view for this terminal', 'old cmux session: screen says no live view');
+check(ctlWith(cmuxEnv, 'send', 'cx1', 'hi') === 'error: this terminal does not take input from Roar', 'old cmux session: send refused quietly');
+check(ctlWith(cmuxEnv, 'quit', 'cx1') === 'error: Roar can only end sessions it can type into (tmux)', 'old cmux session: quit refused quietly');
+check(ctlWith(cmuxEnv, 'focus', 'cx1') === 'error: no window known for this session', 'old cmux session: focus finds no window, opens nothing');
+check(ctlWith(cmuxEnv, 'rename', 'cx1', 'x') === '', 'old cmux session: rename is a no-op');
+check(/^\{/.test(ctlWith(cmuxEnv, 'chat', 'cx1')), 'old cmux session: chat still answers');
+const nid = ctlWith(cmuxEnv, 'new', WORK, '', 'codex'), nst = session(nid);
+check(/^new-\d+$/.test(nid) && nst?.term?.tmux?.pane && !nst.term.cmux, `new from a cmux shell starts in tmux (${nid})`);
+if (nst?.term?.tmux?.socket) try { execFileSync('tmux', ['-S', nst.term.tmux.socket, 'kill-server']); } catch {}
+execFileSync(process.execPath, [EXE, 'agent-hook', 'claude'], { env: { ...cmuxEnv, ROAR_DATA_DIR: DATA }, input: JSON.stringify({ session_id: 'cx2', cwd: WORK, hook_event_name: 'SessionStart' }), encoding: 'utf8' });
+check(session('cx2') && !session('cx2').term?.cmux && session('cx2').live === false, 'hook in a cmux shell: no cmux ids kept, not typeable');
+check(!existsSync(CMUXCALLS), 'cmux was never called');
 
 // hermes: Roar is the browser of the agent box. Listed when Hermes is reachable (local gateway running,
 // or a remote connection file); `new` opens its dashboard /chat in the person's space, never front-grabbing.
@@ -194,15 +200,7 @@ check(!hctl('tools').split('\n').includes('hermes'), 'remote without a url is no
 rmSync(join(HOME, 'Library/Application Support/Hermes/connection.json'), { force: true });
 check(!hctl('tools').split('\n').includes('hermes'), 'nothing set: hermes not listed');
 gstate('running');  // connected again for the new tests
-// new with a cmux that answers: a workspace opens the dashboard un-focused; stand-in row tracks it.
-const CMUXLOG = join(HOME, 'cmux-hermes-log.txt');
-const fcmux = join(HOME, 'fake-cmux-hermes');
-writeFileSync(fcmux, `#!/bin/sh\necho "ARGS $*" >> ${CMUXLOG}\necho workspace:42\n`, { mode: 0o755 });
-const hid = (() => { try { return execFileSync(process.execPath, [EXE, 'claude-ctl', 'new', WORK, 'ship the tile', 'hermes', 'http://127.0.0.1:59999'], { env: { ...henv, ROAR_TEST_CMUX: fcmux }, encoding: 'utf8' }); } catch { return ''; } })();
-const hs = session(hid);
-check(/^new-\d+$/.test(hid) && hs?.tool === 'hermes' && hs?.term?.cmux?.workspace === 'workspace:42' && hs.live, `new ... hermes (cmux) answers a stand-in id (${hid})`);
-check(existsSync(CMUXLOG) && readFileSync(CMUXLOG, 'utf8').includes("--command open -g 'http://127.0.0.1:59999/chat'") && readFileSync(CMUXLOG, 'utf8').includes('--focus false'), 'the cmux workspace opens the dashboard with focus false');
-// new without cmux (tmux here): the pane opens the dashboard; the stand-in tracks the pane.
+// new (tmux here): the pane opens the dashboard; the stand-in tracks the pane.
 const OPENLOG = join(HOME, 'openlog.txt');
 writeFileSync(join(BIN, 'open'), `#!/bin/sh\necho "$*" >> ${OPENLOG}\n`, { mode: 0o755 });
 const opened = () => existsSync(OPENLOG) ? readFileSync(OPENLOG, 'utf8') : '';
