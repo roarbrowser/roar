@@ -1,16 +1,27 @@
 #!/usr/bin/env bash
 # Cuts a release: bumps the version, builds, packs Roar-<version>.dmg, commits,
 # tags, pushes and publishes a GitHub release with the DMG attached.
-# Usage: scripts/release.sh <version> [notes]    e.g. scripts/release.sh 0.1.1 "Cleans Outlook and Teams links"
+# Usage: roar-ship <version> [notes]    e.g. roar-ship 0.1.1 "Cleans Outlook and Teams links"
+# roar-ship (hermit-kit roarrelease/) runs this script in daemon mode: it builds with an ad-hoc signature and hands
+# the app to roarreleased, which signs, notarizes and Sparkle-signs it as the macOS user roarrelease once Kes
+# acknowledges its Pushover push, then returns the DMG and a release token for the pushes below. This user never
+# holds the signing keys. ROAR_RELEASE_DRY_RUN=1 stops after the approval, before signing, and restores Info.plist.in.
+# ROAR_RELEASE_LEGACY=1 keeps the old path (keys in this user's keychain, through ~/.config/roarbrowser-bot/release.sh)
+# until the move's cleanup step removes it.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-VERSION="${1:?usage: scripts/release.sh <version> [notes]}"
-# Releases run through the maintainer's wrapper, which unlocks the Developer ID keychain and passes the Sparkle and
+VERSION="${1:?usage: roar-ship <version> [notes]}"
+DAEMON=1
+if [[ ${ROAR_RELEASE_LEGACY:-} == 1 ]]; then DAEMON=; fi
+if [[ -n $DAEMON ]]; then
+  command -v roar-ship >/dev/null || { echo "release.sh: roar-ship not found (hermit-kit roarrelease/setup.sh installs it); ROAR_RELEASE_LEGACY=1 uses the old path" >&2; exit 1; }
+  [[ ${ROAR_INTEL:-} != 1 ]] || { echo "release.sh: the release daemon signs Apple Silicon builds only; ROAR_INTEL=1 needs ROAR_RELEASE_LEGACY=1" >&2; exit 1; }
+# Legacy: releases run through the maintainer's wrapper, which unlocks the Developer ID keychain and passes the Sparkle and
 # notary keys. Run directly, this script only works while that keychain happens to be unlocked, and otherwise fails
 # partway (after the version bump). ROAR_RELEASE_ALLOW_DIRECT=1 overrides on a machine set up differently.
-if [[ -z ${ROAR_RELEASE_VIA_WRAPPER:-} && -z ${ROAR_RELEASE_ALLOW_DIRECT:-} ]]; then
+elif [[ -z ${ROAR_RELEASE_VIA_WRAPPER:-} && -z ${ROAR_RELEASE_ALLOW_DIRECT:-} ]]; then
   echo "release.sh: run releases through ~/.config/roarbrowser-bot/release.sh <version> \"<notes>\" (it unlocks signing" >&2
   echo "and passes the Sparkle and notary keys); set ROAR_RELEASE_ALLOW_DIRECT=1 only if this machine signs without it" >&2
   exit 1
@@ -20,8 +31,12 @@ TAG="v$VERSION"
 PLIST=resources/Info.plist.in
 # GitHub actions on roarbrowser/roar run as the roarbrowser-bot app when its token script exists,
 # so releases and pushes never show a personal account. A fresh token per call: they expire after 1h.
+# In daemon mode they use the release token roarreleased hands back with the signed DMG (RTOKEN, set below).
 BOT=~/.config/roarbrowser-bot/token.sh
-if [[ -x $BOT ]]; then
+if [[ -n $DAEMON ]]; then
+  gh() { GH_TOKEN="$RTOKEN" command gh "$@"; }
+  push() { git push "https://x-access-token:$RTOKEN@github.com/roarbrowser/roar.git" "$@"; }
+elif [[ -x $BOT ]]; then
   gh() { GH_TOKEN="$("$BOT")" command gh "$@"; }
   push() { git push "https://x-access-token:$("$BOT")@github.com/roarbrowser/roar.git" "$@"; }
 else
@@ -32,6 +47,8 @@ fi
 git fetch -q origin main
 git merge-base --is-ancestor origin/main HEAD || { echo "HEAD is not ahead of origin/main; rebase first (release.sh pushes HEAD to main)" >&2; exit 1; }
 [[ -z "$(git status --porcelain --untracked-files=no)" ]] || { echo "working tree dirty; commit first" >&2; exit 1; }
+# roarreleased signs only the tip of GitHub main, which it reads itself.
+[[ -z $DAEMON || "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] || { echo "release.sh: HEAD must be origin/main exactly (the release daemon signs only the tip of GitHub main)" >&2; exit 1; }
 git rev-parse -q --verify "refs/tags/$TAG" >/dev/null && { echo "$TAG already exists" >&2; exit 1; }
 # One appcast item per version: a feed that already has this version means a rerun or a reused version.
 for f in appcast.xml appcast-intel.xml; do
@@ -53,7 +70,9 @@ sed -i '' -E "s|(<key>CFBundleVersion</key><string>)[^<]*|\1$BUILD|" "$PLIST"
 # Public builds use the company Developer ID when it is in the keychain, else ad-hoc:
 # an Apple Development identity embeds the developer's real name. The company is HighAcre Labs (team
 # 8Q8UR4R4JU, as in build.sh); the keychain may still hold the old Outsource Wisely Developer ID, so match the team.
-DEVID="$(security find-identity -v -p codesigning | awk -F'"' '/Developer ID Application/ && index($2, "(8Q8UR4R4JU)") {print $2; exit}')"
+# In daemon mode this user builds ad-hoc only: the Developer ID is the daemon's.
+DEVID=
+[[ -n $DAEMON ]] || DEVID="$(security find-identity -v -p codesigning | awk -F'"' '/Developer ID Application/ && index($2, "(8Q8UR4R4JU)") {print $2; exit}')"
 # One DMG per Mac, never universal: Roar-<v>.dmg (Apple Silicon; the name Sparkle and Homebrew
 # have always used) and, with ROAR_INTEL=1 and third_party/cef-x64, Roar-<v>-intel.dmg with its own feed.
 # Intel is opt-in: the staged x64 CEF alone shipped Intel builds while Intel was frozen (1.7.7).
@@ -65,7 +84,31 @@ ARCHES=(arm64); [[ -n $INTEL ]] && ARCHES+=(x64)
 [[ -z ${ALLOW_HEVC:-} ]] || { echo "release.sh: unset ALLOW_HEVC; releases never bypass the HEVC gate" >&2; exit 1; }
 # Never delete old releases or tags: shipped notices and 3-year written offers point at their source assets.
 STAGE="$(mktemp -d)"
-trap 'rm -rf "$STAGE"' EXIT
+# Daemon mode: once roarreleased has signed (DAEMON_OPEN), always tell it how the release ended, so it revokes the token.
+trap 'rc=$?; rm -rf "$STAGE"; [[ -z ${DAEMON_OPEN:-} ]] || roar-ship done "$VERSION" $([[ $rc == 0 ]] || echo --failed) || true' EXIT
+# The release token is good for an hour (roarreleased revokes it then); daemon mode stops waiting before that.
+TOKEN_AT=
+token_ok() { [[ -z $DAEMON ]] || (( $(date +%s) - TOKEN_AT < 3300 )); }
+# Daemon mode: pack the ad-hoc app, its uninstaller, entitlements and profile; roarreleased signs its own copy of
+# exactly this tar (the push shows its sha256) and returns the signed, notarized, stapled DMG and its Sparkle signature.
+daemon_sign() {
+  local tar="$STAGE/app.tar" res rc=0
+  tar -cf "$tar" -C "$(dirname "$APP")" Roar.app -C "$(dirname "$UNINST")" "Uninstall Roar.app" \
+    -C "$ROOT/resources" Roar.entitlements Roar.provisionprofile
+  printf '%s' "$NOTES" > "$STAGE/notes.txt"
+  res="$(roar-ship submit "$VERSION" "$(git rev-parse HEAD)" "$tar" "$DMG" --notes-file "$STAGE/notes.txt" ${ROAR_RELEASE_DRY_RUN:+--dry-run})" || rc=$?
+  rm -f "$tar"
+  if [[ $rc != 0 ]]; then
+    git checkout -q -- "$PLIST"
+    [[ $rc == 3 ]] && { echo "release.sh: dry run of $VERSION complete (approved, not signed); $PLIST restored"; exit 0; }
+    echo "release.sh: roarreleased did not sign $VERSION (see above); nothing was committed or pushed, $PLIST restored" >&2
+    exit 1
+  fi
+  DAEMON_OPEN=1 TOKEN_AT=$(date +%s)
+  RTOKEN="$(roar-ship token "$VERSION")"
+  SHA="$(plutil -extract sha256 raw -o - - <<<"$res")"
+  SIG="sparkle:edSignature=\"$(plutil -extract edSignature raw -o - - <<<"$res")\" length=\"$(plutil -extract length raw -o - - <<<"$res")\""
+}
 # HighAcre's notarytool profile (store-credentials with HighAcre's App Store Connect key); ROAR_NOTARY_KEYCHAIN
 # names the keychain it was stored in when that keychain is not the default one.
 ROAR_NOTARY_PROFILE="${ROAR_NOTARY_PROFILE:-roar-highacre}"
@@ -75,52 +118,58 @@ for ARCH in "${ARCHES[@]}"; do
   else APP="$ROOT/build/src/Release/Roar.app" SUFFIX= FEED=appcast.xml; fi
   # build.sh runs the notices gates and, with ROAR_RELEASE=ON, the codec gate (dSYM kept beside the CEF).
   # DMGs come only from here.
-  ROAR_ARCH=$ARCH ROAR_RELEASE=ON ROAR_SIGN_IDENTITY="${ROAR_SIGN_IDENTITY:-${DEVID:--}}" bash scripts/build.sh
+  SIGN_AS="${ROAR_SIGN_IDENTITY:-${DEVID:--}}"
+  [[ -z $DAEMON ]] || SIGN_AS=-
+  ROAR_ARCH=$ARCH ROAR_RELEASE=ON ROAR_SIGN_IDENTITY="$SIGN_AS" bash scripts/build.sh
   DMG="$ROOT/build/Roar-$VERSION$SUFFIX.dmg"
   # "Uninstall Roar.app" for the DMG, signed like Roar (the DMG's notarization covers it).
   UNINST="$ROOT/build/dmg-extra$SUFFIX/Uninstall Roar.app"
   rm -rf "$(dirname "$UNINST")" && mkdir -p "$(dirname "$UNINST")"
   osacompile -o "$UNINST" packaging/dmg/uninstall.applescript
   cp resources/uninstall-roar.sh "$UNINST/Contents/Resources/"
-  U_ID="${ROAR_SIGN_IDENTITY:-${DEVID:--}}"
+  U_ID="$SIGN_AS"
   codesign --force --sign "$U_ID" $([ "$U_ID" = - ] || echo --options runtime --timestamp) "$UNINST"
   rm -f "$DMG"
-  # dmgbuild writes the window layout (background arrow, icon spots) straight into
-  # .DS_Store, so no Finder window opens. Without uv, a plain DMG with the same two items.
-  if command -v uvx >/dev/null; then
-    uvx --from dmgbuild dmgbuild -s packaging/dmg/settings.py -D app="$APP" -D uninstaller="$UNINST" -D dmgdir="$ROOT/packaging/dmg" "Roar $VERSION" "$DMG"
+  if [[ -n $DAEMON ]]; then
+    daemon_sign
   else
-    echo "uvx not found: building a DMG without the background" >&2
-    rm -rf "$STAGE"/*
-    ditto "$APP" "$STAGE/Roar.app"
-    ln -s /Applications "$STAGE/Applications"
-    ditto "$UNINST" "$STAGE/Uninstall Roar.app"
-    hdiutil create -quiet -volname "Roar $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
-  fi
-
-  # Notarize when the app carries a Developer ID signature and a notarytool keychain
-  # profile is named (xcrun notarytool store-credentials <name>; ROAR_NOTARY_PROFILE=<name>),
-  # or an App Store Connect API key is given (ROAR_NOTARY_API_KEY=<.p8>, _KEY_ID, _ISSUER) for
-  # shells that can't reach the login keychain, such as SSH.
-  # Read the signature once: under pipefail, `codesign | grep -q` fails whenever grep exits early.
-  SIGN_ID="$(codesign -dvv "$APP" 2>&1 | sed -n 's/^Authority=\(Developer ID Application.*\)/\1/p' | head -1 || true)"
-  if [[ -n "$SIGN_ID" && -n "${ROAR_NOTARY_PROFILE:-}" ]]; then
-    codesign --force --timestamp --sign "$SIGN_ID" "$DMG"
-    if [[ -n ${ROAR_NOTARY_API_KEY:-} ]]; then
-      xcrun notarytool submit "$DMG" --key "$ROAR_NOTARY_API_KEY" --key-id "$ROAR_NOTARY_KEY_ID" --issuer "$ROAR_NOTARY_ISSUER" --wait
+    # dmgbuild writes the window layout (background arrow, icon spots) straight into
+    # .DS_Store, so no Finder window opens. Without uv, a plain DMG with the same two items.
+    if command -v uvx >/dev/null; then
+      uvx --from dmgbuild dmgbuild -s packaging/dmg/settings.py -D app="$APP" -D uninstaller="$UNINST" -D dmgdir="$ROOT/packaging/dmg" "Roar $VERSION" "$DMG"
     else
-      xcrun notarytool submit "$DMG" --keychain-profile "$ROAR_NOTARY_PROFILE" ${ROAR_NOTARY_KEYCHAIN:+--keychain "$ROAR_NOTARY_KEYCHAIN"} --wait
+      echo "uvx not found: building a DMG without the background" >&2
+      rm -rf "$STAGE"/*
+      ditto "$APP" "$STAGE/Roar.app"
+      ln -s /Applications "$STAGE/Applications"
+      ditto "$UNINST" "$STAGE/Uninstall Roar.app"
+      hdiutil create -quiet -volname "Roar $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
     fi
-    xcrun stapler staple "$DMG"
-  else
-    NOTARIZED=0
-    echo "not notarizing: needs a Developer ID Application identity and ROAR_NOTARY_PROFILE" >&2
-  fi
-  [[ $ARCH == arm64 ]] && SHA="$(shasum -a 256 "$DMG" | cut -d' ' -f1)"
 
-  # Sparkle appcast entry; sign_update reads the EdDSA private key from the login keychain,
-  # or from ROAR_SPARKLE_KEY_FILE where the keychain is out of reach (SSH).
-  SIG="$(third_party/Sparkle/bin/sign_update ${ROAR_SPARKLE_KEY_FILE:+--ed-key-file "$ROAR_SPARKLE_KEY_FILE"} "$DMG")"   # sparkle:edSignature="..." length="..."
+    # Notarize when the app carries a Developer ID signature and a notarytool keychain
+    # profile is named (xcrun notarytool store-credentials <name>; ROAR_NOTARY_PROFILE=<name>),
+    # or an App Store Connect API key is given (ROAR_NOTARY_API_KEY=<.p8>, _KEY_ID, _ISSUER) for
+    # shells that can't reach the login keychain, such as SSH.
+    # Read the signature once: under pipefail, `codesign | grep -q` fails whenever grep exits early.
+    SIGN_ID="$(codesign -dvv "$APP" 2>&1 | sed -n 's/^Authority=\(Developer ID Application.*\)/\1/p' | head -1 || true)"
+    if [[ -n "$SIGN_ID" && -n "${ROAR_NOTARY_PROFILE:-}" ]]; then
+      codesign --force --timestamp --sign "$SIGN_ID" "$DMG"
+      if [[ -n ${ROAR_NOTARY_API_KEY:-} ]]; then
+        xcrun notarytool submit "$DMG" --key "$ROAR_NOTARY_API_KEY" --key-id "$ROAR_NOTARY_KEY_ID" --issuer "$ROAR_NOTARY_ISSUER" --wait
+      else
+        xcrun notarytool submit "$DMG" --keychain-profile "$ROAR_NOTARY_PROFILE" ${ROAR_NOTARY_KEYCHAIN:+--keychain "$ROAR_NOTARY_KEYCHAIN"} --wait
+      fi
+      xcrun stapler staple "$DMG"
+    else
+      NOTARIZED=0
+      echo "not notarizing: needs a Developer ID Application identity and ROAR_NOTARY_PROFILE" >&2
+    fi
+    [[ $ARCH == arm64 ]] && SHA="$(shasum -a 256 "$DMG" | cut -d' ' -f1)"
+
+    # Sparkle appcast entry; sign_update reads the EdDSA private key from the login keychain,
+    # or from ROAR_SPARKLE_KEY_FILE where the keychain is out of reach (SSH).
+    SIG="$(third_party/Sparkle/bin/sign_update ${ROAR_SPARKLE_KEY_FILE:+--ed-key-file "$ROAR_SPARKLE_KEY_FILE"} "$DMG")"   # sparkle:edSignature="..." length="..."
+  fi
   ITEM="    <item>
       <title>$VERSION</title>
       <pubDate>$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')</pubDate>
@@ -191,7 +240,10 @@ gh api -X PUT repos/roarbrowser/homebrew-tap/contents/Casks/roar.rb -f message="
 # Windows: the main push's windows.yml run attaches the zips and installers. Wait for it, and
 # re-run it for the tag if the assets still are not there (as 0.37.4 needed).
 # Repo variable WINDOWS_PAUSED=1 (gh variable set) skips Windows: windows.yml publishes nothing then.
-if [[ "$(gh variable get WINDOWS_PAUSED 2>/dev/null || true)" == 1 ]]; then echo "released $TAG (sha256 $SHA); Windows paused"; exit 0; fi
+# Reading a repo variable needs more than the release token grants: daemon mode reads it as the account gh is signed in as.
+if [[ -n $DAEMON ]]; then PAUSED="$(command gh variable get WINDOWS_PAUSED -R roarbrowser/roar 2>/dev/null || true)"
+else PAUSED="$(gh variable get WINDOWS_PAUSED 2>/dev/null || true)"; fi
+if [[ $PAUSED == 1 ]]; then echo "released $TAG (sha256 $SHA); Windows paused"; exit 0; fi
 REL_SHA="$(git rev-parse HEAD)" RUN=
 for _ in $(seq 1 30); do
   RUN="$(gh run list -w windows.yml -c "$REL_SHA" -L 1 --json databaseId -q '.[0].databaseId')"; [[ -n $RUN ]] && break; sleep 10
@@ -201,8 +253,8 @@ done
 # Windows appcast twice. Poll its status instead (API errors just poll again), up to the 6 h job limit.
 if [[ -n $RUN ]]; then
   ST=
-  for _ in $(seq 1 800); do ST="$(gh run view "$RUN" --json status -q .status 2>/dev/null || true)"; [[ $ST == completed ]] && break; sleep 30; done
-  [[ $ST == completed ]] || { echo "windows.yml run $RUN still not finished; not dispatching another (check it by hand)" >&2; exit 1; }
+  for _ in $(seq 1 800); do token_ok || break; ST="$(gh run view "$RUN" --json status -q .status 2>/dev/null || true)"; [[ $ST == completed ]] && break; sleep 30; done
+  [[ $ST == completed ]] || { echo "windows.yml run $RUN still not finished$(token_ok || echo " when the release token ran out"); not dispatching another (check it by hand)" >&2; exit 1; }
   [[ "$(gh run view "$RUN" --json conclusion -q .conclusion 2>/dev/null || true)" == success ]] || echo "windows.yml run $RUN did not succeed" >&2
 else
   echo "windows.yml run for $REL_SHA was not found" >&2
@@ -210,6 +262,7 @@ fi
 # Read the list first: under pipefail, `gh ... | grep -q` fails whenever grep exits early.
 ASSETS="$(gh release view "$TAG" --json assets -q '.assets[].name' || true)"
 if ! grep -q 'windows-x64-setup.exe' <<<"$ASSETS"; then
+  token_ok || { echo "Windows assets missing and the release token is spent; dispatch by hand: gh workflow run windows.yml --ref main -f tag=$TAG" >&2; exit 1; }
   echo "Windows assets missing; dispatching windows.yml tag=$TAG" >&2
   LAST="$(gh run list -w windows.yml -e workflow_dispatch -L 1 --json databaseId -q '.[0].databaseId')"
   gh workflow run windows.yml --ref main -f tag="$TAG"
