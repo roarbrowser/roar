@@ -1,8 +1,8 @@
 # Homebrew cask for Roar. Lives in the roarbrowser/homebrew-tap tap as Casks/roar.rb;
 # scripts/release.sh updates version and sha256 here on each release.
 cask "roar" do
-  version "1.38.0"
-  sha256 "2f8931e79349ffa7335e9bf684ea51105230b66905c8c6008298578c9076a0a3"
+  version "1.39.0"
+  sha256 "0aa165a6151c7010121562cdfa4dee1595e0d34365270319f0ab662e36298c81"
 
   url "https://github.com/roarbrowser/roar/releases/download/v#{version}/Roar-#{version}.dmg"
   name "Roar"

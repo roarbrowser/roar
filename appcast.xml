@@ -677,5 +677,14 @@ You only need the DMG. The other files are source code that Roar's open-source l
       <description><![CDATA[Full screen in two steps: the first fn+F (or Control-Command-F) hides the sidebar so the page fills the window, the second goes native full screen. Picture in picture now works on any page with a video, including embedded players and sites that turn it off; right-click a tab for Picture in picture.]]></description>
       <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.38.0/Roar-1.38.0.dmg" type="application/octet-stream" sparkle:edSignature="fjzeIwYbBgcOpcMS5ZzqBsD4qyPcQZLJ4+CYSzDREHP0Gop/kvdbojD1xFsRHaOcGiUPxeiBwdGvXcu0B6M0BQ==" length="200121820"/>
     </item>
+    <item>
+      <title>1.39.0</title>
+      <pubDate>Sun, 29 Nov 2026 14:40:23 +0000</pubDate>
+      <sparkle:version>13900</sparkle:version>
+      <sparkle:shortVersionString>1.39.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Touch ID passkeys on websites on the Mac. Roar is now signed by HighAcre Labs: macOS asks once for Roar's saved chat keys and asks again for privacy permissions such as Screen Recording.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.39.0/Roar-1.39.0.dmg" type="application/octet-stream" sparkle:edSignature="BOefZqAYplQj207eZdWaMNULAsp0zTmUGIpb0M6hdFbRq8whs7N8C7i7dQV3tt/511b9ziCQI/9+1/qpgZeDAA==" length="200130517"/>
+    </item>
   </channel>
 </rss>
