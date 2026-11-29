@@ -2177,7 +2177,7 @@ function loadPins() {
   if (!state.settings.pinnedExtensions.length) return void ($('ext-pins').innerHTML = '');
   ask({ cmd: 'extensions.list' }).then((r) => {
     const list = (typeof r === 'string' ? JSON.parse(r) : r).filter((x) => x.pinned);
-    $('ext-pins').innerHTML = list.map((x) => `<button data-ext-open="${esc(x.open)}" data-ext-pin="${esc(x.id)}" ${x.popup ? 'data-ext-popup="1"' : ''} title="${esc(x.name)}">${/^data:image\//.test(x.icon || '') ? `<img src="${esc(x.icon)}" data-default="${esc(x.icon)}" alt="">` : `<span class="letter">${esc(x.name[0] || '?')}</span>`}</button>`).join('');
+    $('ext-pins').innerHTML = list.map((x) => `<button data-ext-open="${esc(x.open)}" data-ext-pin="${esc(x.id)}" ${x.popup ? 'data-ext-popup="1"' : ''} title="${esc(x.name)}${x.popup ? (isMacUi ? ' (⌥-click: open in tab)' : ' (Alt+click: open in tab)') : ''}">${/^data:image\//.test(x.icon || '') ? `<img src="${esc(x.icon)}" data-default="${esc(x.icon)}" alt="">` : `<span class="letter">${esc(x.name[0] || '?')}</span>`}</button>`).join('');
     ask({ cmd: 'extensions.actions' }).then((a) => roar.actions(typeof a === 'string' ? JSON.parse(a) : a));
   }).catch(() => { pinKey = null; });
 }
@@ -2263,13 +2263,26 @@ $('ext-pins').onclick = (e) => {
   const b = e.target.closest('[data-ext-open]');
   if (!b) return;
   e.stopPropagation();
-  const r = b.getBoundingClientRect();
-  if (b.dataset.extPopup) ask({ cmd: 'extensions.popup', url: b.dataset.extOpen, x: Math.round(r.right + 6), y: Math.round(r.top) });
+  // Option-click: the popup's page in a tab, full size and with DevTools (some popups, LastPass's, show blank in the bubble).
+  if (b.dataset.extPopup && !e.altKey) extPopup(b);
   else ask({ cmd: 'open', text: b.dataset.extOpen, newTab: true });
+};
+const extPopup = (b, inspect) => {
+  const r = b.getBoundingClientRect();
+  ask({ cmd: 'extensions.popup', url: b.dataset.extOpen, x: Math.round(r.right + 6), y: Math.round(r.top), inspect: !!inspect });
 };
 $('ext-pins').oncontextmenu = (e) => {
   const b = e.target.closest('[data-ext-pin]');
-  if (b) { e.preventDefault(); e.stopPropagation(); ask({ cmd: 'run', id: 'extensionPin:' + b.dataset.extPin }); }
+  if (!b) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const popup = !!b.dataset.extPopup;
+  showCtx(`${popup ? '<button data-act="tab">Open in Tab</button><button data-act="inspect">Inspect Popup</button>' : ''}<button data-act="unpin">Unpin</button>`, e, (act) => {
+    hideCtx();
+    if (act === 'tab') ask({ cmd: 'open', text: b.dataset.extOpen, newTab: true });
+    else if (act === 'inspect') extPopup(b, true);
+    else if (act === 'unpin') ask({ cmd: 'run', id: 'extensionPin:' + b.dataset.extPin });
+  });
 };
 $('settings').onclick = () => ask({ cmd: 'run', id: 'settings' });
 // Dictation: Roar pushes roar.dictation(d) on every engine change; render() carries it too.

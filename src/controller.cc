@@ -461,12 +461,12 @@ class TabViewDelegate : public CefBrowserViewDelegate {
 // pauses it on the extension's first line and the shim goes in there.
 class ExtensionPopupViewDelegate : public CefBrowserViewDelegate {
  public:
-  ExtensionPopupViewDelegate(const std::string& url, const std::string& tab_url, bool ghost)
-      : url_(url), tab_url_(tab_url), ghost_(ghost) {}
+  ExtensionPopupViewDelegate(const std::string& url, const std::string& tab_url, bool ghost, bool inspect)
+      : url_(url), tab_url_(tab_url), ghost_(ghost), inspect_(inspect) {}
   cef_runtime_style_t GetBrowserRuntimeStyle() override { return CEF_RUNTIME_STYLE_ALLOY; }
   void OnBrowserCreated(CefRefPtr<CefBrowserView> view, CefRefPtr<CefBrowser> browser) override {
     auto host = browser->GetHost();
-    registration_ = host->AddDevToolsMessageObserver(new ShimInstaller(url_, tab_url_, ghost_));
+    registration_ = host->AddDevToolsMessageObserver(new ShimInstaller(url_, tab_url_, ghost_, inspect_));
     host->ExecuteDevToolsMethod(ShimInstaller::kEnable, "Debugger.enable", nullptr);
   }
 
@@ -477,7 +477,8 @@ class ExtensionPopupViewDelegate : public CefBrowserViewDelegate {
   class ShimInstaller : public CefDevToolsMessageObserver {
    public:
     enum { kEnable = 1 << 20, kBreakpoint, kEval, kDisable, kResume };
-    ShimInstaller(const std::string& url, const std::string& tab_url, bool ghost) : url_(url) {
+    ShimInstaller(const std::string& url, const std::string& tab_url, bool ghost, bool inspect)
+        : url_(url), inspect_(inspect) {
       static const char kShim[] = R"JS((() => {
   const tabs = globalThis.chrome && chrome.tabs, wins = globalThis.chrome && chrome.windows;
   if (!tabs || !tabs.query || tabs.query.roar) return;
@@ -581,20 +582,23 @@ class ExtensionPopupViewDelegate : public CefBrowserViewDelegate {
     // Disabling the debugger drops the breakpoint and resumes the page.
     // Auto-resize starts only now: sized while blank, the popup stays too big.
     // Posted: called from a result callback, the calls can be dropped.
+    // Inspect Popup: DevTools opens only now, past the shim's pause, and the console replays what the page logged.
     void Finish(CefRefPtr<CefBrowserHost> host) {
       CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<ShimInstaller> self, CefRefPtr<CefBrowserHost> host) {
         host->SetAutoResizeEnabled(true, CefSize(360, 120), CefSize(800, 600));
         self->Send(host, kDisable, "Debugger.disable", nullptr);
+        if (self->inspect_) host->ShowDevTools(CefWindowInfo(), nullptr, CefBrowserSettings(), CefPoint());
       }, CefRefPtr<ShimInstaller>(this), host));
     }
     std::string url_, shim_;
+    bool inspect_;
     bool paused_ = false;
     std::map<int, int> kinds_ = {{kEnable, kEnable}};  // DevTools message id -> step.
     int next_id_ = kEnable + 100;
     IMPLEMENT_REFCOUNTING(ShimInstaller);
   };
   std::string url_, tab_url_;
-  bool ghost_;
+  bool ghost_, inspect_;
   CefRefPtr<CefRegistration> registration_;
   IMPLEMENT_REFCOUNTING(ExtensionPopupViewDelegate);
 };
@@ -729,8 +733,9 @@ class ExtensionPopupDelegate : public CefWindowDelegate {
     view_ = nullptr;
   }
   void OnWindowActivationChanged(CefRefPtr<CefWindow> window, bool active) override {
+    // Inspected, it stays while its DevTools window has focus; a click back in Roar closes it.
     if (active) seen_active_ = true;
-    else if (seen_active_) Controller::Get()->CloseExtensionPopup();
+    else if (seen_active_ && !Controller::Get()->ExtensionPopupInspecting()) Controller::Get()->CloseExtensionPopup();
   }
   void OnWindowDestroyed(CefRefPtr<CefWindow> window) override {
     Controller::Get()->OnExtensionPopupDestroyed(window);
@@ -1660,6 +1665,7 @@ void Controller::Focused(Win* w) {
 }
 
 void Controller::OnShellActivated(CefRefPtr<CefWindow> shell) {
+  if (ExtensionPopupInspecting()) CloseExtensionPopup();  // Not closed on losing focus to its DevTools (ShowExtensionPopup).
   if (Win* w = WinOfShell(shell); w && w != win_) {
     // The command bar belongs to the window it opened over; no refocus, which would pull that one back.
     if (command_visible_) command_visible_ = false, platform::DetachChild(win_->shell->GetWindowHandle(), command_window_->GetWindowHandle());
@@ -2510,6 +2516,7 @@ void Controller::SnapTabWindow(int id) {
 
 // Clicking into the other split pane makes that tab the active one.
 void Controller::OnTabWindowActivated(CefRefPtr<CefWindow> window) {
+  if (ExtensionPopupInspecting()) CloseExtensionPopup();
   Tab* tab = FindTabByWindow(window);
   if (tab && !tab->floating) Focused(WinOf(*tab));
   if (!tab || tab->floating || tab->id == win_->active_id || !IsVisible(tab->id)) return;
@@ -6541,7 +6548,7 @@ bool Controller::HandleQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> 
     if (!ext_copy::Queue(backup::P(st.Dir()), jobs)) return callback->Failure(0, "Couldn't save the copy."), true;
     callback->Success(std::to_string(jobs.size()));
   } else if (cmd == "extensions.popup") {
-    ShowExtensionPopup(msg->GetString("url"), int_arg("x"), int_arg("y"));
+    ShowExtensionPopup(msg->GetString("url"), int_arg("x"), int_arg("y"), msg->HasKey("inspect") && msg->GetBool("inspect"));
     callback->Success("");
   } else if (cmd == "space.remove") {
     RemoveSpace(int_arg("id"));
@@ -7932,7 +7939,7 @@ void Controller::SaveNow() {
   state.Save();
 }
 
-void Controller::ShowExtensionPopup(const std::string& url, int x, int y) {
+void Controller::ShowExtensionPopup(const std::string& url, int x, int y, bool inspect) {
   CloseExtensionPopup();
   if (!win_->shell || !StartsWith(url, "chrome-extension://")) return;
   // Anchor beside the clicked button; |x|,|y| are sidebar coordinates.
@@ -7952,7 +7959,8 @@ void Controller::ShowExtensionPopup(const std::string& url, int x, int y) {
     popup_space = kGhostContext;
   auto view = CefBrowserView::CreateBrowserView(
       client_, "about:blank", CefBrowserSettings(), nullptr, ContextFor(popup_space),
-      new ExtensionPopupViewDelegate(url, tab ? tab->url : "", ghost));
+      new ExtensionPopupViewDelegate(url, tab ? tab->url : "", ghost, inspect));
+  ext_popup_inspect_ = inspect;
   ext_popup_ = CefWindow::CreateTopLevelWindow(
       new ExtensionPopupDelegate(view, CefRect(at.x, at.y, 25, 25)));
   platform::StyleWindow(ext_popup_->GetWindowHandle(), 10, true);
@@ -7968,6 +7976,7 @@ void Controller::CloseExtensionPopup() {
   if (!ext_popup_) return;
   auto window = ext_popup_;
   ext_popup_ = nullptr;
+  ext_popup_inspect_ = false;
   if (win_->shell) platform::DetachChild(win_->shell->GetWindowHandle(), window->GetWindowHandle());
   window->Close();
 }

@@ -242,7 +242,9 @@ class Controller {
   std::string ExtensionSpacesJson();  // Every space with its own extensions, for Settings > Extensions.
   void ReportExtensionCopies();  // A card for what the last launch copied (ext_copy.h).
   void PushActions(const std::string& json);
-  void ShowExtensionPopup(const std::string& url, int x, int y);
+  // |inspect|: DevTools on the popup, which then stays open while DevTools has focus (closed by a click in Roar).
+  void ShowExtensionPopup(const std::string& url, int x, int y, bool inspect = false);
+  bool ExtensionPopupInspecting() const { return ext_popup_ && ext_popup_inspect_; }
   bool SplitInGhost(int space, const std::string& id);
   void CloseExtensionPopup();
   void OnExtensionPopupDestroyed(CefRefPtr<CefWindow> window);
@@ -504,6 +506,7 @@ class Controller {
   double cycle_at_ = 0;
   CefRefPtr<CefWindow> ext_popup_;
   CefPoint ext_popup_anchor_;
+  bool ext_popup_inspect_ = false;
   CefRefPtr<CefBrowserView> hint_;
   std::vector<Tab> tabs_;
   int next_id_ = 1;
