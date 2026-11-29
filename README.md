@@ -198,7 +198,10 @@ port 9444) started on demand.
   you've visited. Type `>` for commands.
 - Split view (⌘\\), or drag a tab onto another: left half for side by side, right half for top and bottom.
 - Reader mode (⌥⌘R), find in page (⌘F), per-site zoom, swipe back and forward.
-- Picture-in-picture for video (⇧⌘P), or float any tab in a mini window (⇧⌘F).
+- Picture-in-picture for the video on any page (⇧⌘P, or right-click the tab), even in embedded players and
+  on sites that turn it off; or float any tab in a mini window (⇧⌘F).
+- Full screen in two steps (🌐F or ⌃⌘F): the first press hides the sidebar so the page fills the window, the
+  second goes native full screen and the third comes back.
 - New windows (⌘N) start with your spaces and pinned tabs.
 
 **Small things that add up**
@@ -236,6 +239,7 @@ port 9444) started on demand.
 | ⌘+ / ⌘− / ⌘0 | Zoom |
 | ⌘Y / ⇧⌘J | History / downloads |
 | ⌥⌘B / ⌥⌘I | Toggle sidebar / DevTools |
+| 🌐F or ⌃⌘F | Fill the window, then full screen |
 
 </details>
 

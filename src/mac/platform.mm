@@ -245,6 +245,13 @@ static std::string g_menu_test_log;  // ROAR_KEY_TEST: "<key><1 if a menu item t
 - (void)toggleSidebar:(id)sender {
   roar::Controller::Get()->RunCommand("sidebar");
 }
+// View > Enter Full Screen says Exit while the window is in native full screen.
+- (BOOL)validateMenuItem:(NSMenuItem*)item {
+  if (item.action == @selector(run:) && item.tag < (NSInteger)self.commands.count &&
+      [self.commands[item.tag] isEqualToString:@"fullScreen"])
+    item.title = roar::Controller::Get()->FullScreenStage() == 2 ? @"Exit Full Screen\t🌐F" : @"Enter Full Screen\t🌐F";
+  return YES;
+}
 - (void)addLibraryNodes:(NSArray*)nodes to:(NSMenu*)menu {
   for (NSDictionary* n in nodes) {
     if (![n isKindOfClass:[NSDictionary class]]) continue;
@@ -771,6 +778,18 @@ void InstallMenu() {
       }];
   }
   NSMutableArray<NSString*>* commands = [NSMutableArray array];
+  // AppKit adds its own Enter Full Screen (🌐F, toggleFullScreen:) unless told not to, as Chromium does too.
+  // Roar's item below makes it two steps (Controller::FullScreenStep). AppKit honours the fn modifier only on its
+  // own items, and CEF key events carry no fn flag, so 🌐F is caught here before dispatch. ⌃⌘F is in OnKey.
+  [NSUserDefaults.standardUserDefaults registerDefaults:@{@"NSFullScreenMenuItemEverywhere" : @NO}];
+  static id fn_f = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent*(NSEvent* e) {
+    NSEventModifierFlags m = e.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask;
+    if (e.keyCode != 3 /* kVK_ANSI_F */ || (m & ~NSEventModifierFlagCapsLock) != NSEventModifierFlagFunction) return e;
+    if (getenv("ROAR_VIEW_TEST")) fprintf(stderr, "fullscreen: key fn+F\n");
+    if (!e.isARepeat) roar::Controller::Get()->RunCommand("fullScreen");
+    return nil;
+  }];
+  (void)fn_f;
   NSMenu* bar = [[RoarMainMenu alloc] init];
 
   auto addMenu = [&](NSString* title) {
@@ -857,6 +876,8 @@ void InstallMenu() {
   addCommand(view, @"Float Tab", @"float", @"⇧⌘F");
   [view addItem:[NSMenuItem separatorItem]];
   addCommand(view, @"Developer Tools", @"devtools", @"⌥⌘I");
+  [view addItem:[NSMenuItem separatorItem]];
+  addCommand(view, @"Enter Full Screen", @"fullScreen", @"🌐F");
 
   NSMenu* tabs = addMenu(@"Tabs");
   addCommand(tabs, @"Clean Up Tabs", @"clean", @"⇧⌘K");
@@ -886,6 +907,20 @@ void InstallMenu() {
 
   g_menu_target.commands = commands;
   NSApp.mainMenu = bar;
+  if (getenv("ROAR_VIEW_TEST"))  // tests/pip_fullscreen_test.mjs: AppKit's own full screen item must not show up.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+      for (NSMenuItem* holder in NSApp.mainMenu.itemArray)
+        for (NSMenuItem* i in holder.submenu.itemArray)
+          if ([i.title containsString:@"Full Screen"])
+            fprintf(stderr, "menu: %s|%s|%s|%s\n", holder.title.UTF8String, i.title.UTF8String,
+                    i.keyEquivalent.UTF8String, NSStringFromSelector(i.action).UTF8String);
+      // Through the key monitor: a plain F must pass, fn+F must step.
+      for (NSEventModifierFlags flags : {(NSEventModifierFlags)0, (NSEventModifierFlags)NSEventModifierFlagFunction})
+        [NSApp postEvent:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:flags
+                                          timestamp:0 windowNumber:0 context:nil characters:@"f"
+                                charactersIgnoringModifiers:@"f" isARepeat:NO keyCode:3]
+                  atStart:NO];
+    });
 }
 
 void SetSidebarButton(void* window, bool visible) {
@@ -1381,6 +1416,20 @@ void SetDrivenFrame(void* tab_window, bool show) {
   }
   [panel orderFront:nil];
   panel.animator.alphaValue = 1;
+}
+
+bool IsFullScreen(void* window) {
+  NSWindow* w = Win(window);
+  return w && (w.styleMask & NSWindowStyleMaskFullScreen);
+}
+
+void SetFullScreen(void* window, bool on) {
+  NSWindow* w = Win(window);
+  if (!w || IsFullScreen(window) == on) return;
+  w.collectionBehavior = (w.collectionBehavior & ~(NSWindowCollectionBehaviorFullScreenNone |
+                                                   NSWindowCollectionBehaviorFullScreenAuxiliary)) |
+                         NSWindowCollectionBehaviorFullScreenPrimary;
+  [w toggleFullScreen:nil];
 }
 
 void KeepAbove(void* window) {

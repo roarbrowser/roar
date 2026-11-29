@@ -97,6 +97,7 @@ struct Win {
   int active_id = 0;
   int space = 0;  // Its active space while another window is focused (State::active_space is the focused one's).
   bool sidebar_visible = true;
+  bool fill_hid_sidebar = false;  // Full screen step one hid the sidebar; leaving full screen shows it again.
   bool closing = false;  // Its shell is closing: its tabs go without picking a successor.
 };
 
@@ -201,7 +202,9 @@ class Controller {
   void RestoreArchived(size_t index);
   // |target| is "copy", "save", or an LLM id from kLlms to open the page in.
   void ExtractActive(const std::string& target, int tab_id = 0, const std::string& prompt = "");
-  void PictureInPicture();
+  // The tab's best video (0: the active tab), in any frame, even where the site turned it off (pip_runner.h).
+  void PictureInPicture(int tab_id = 0);
+  void OnPipResult(int tab_id, const std::string& result);
   void FloatActiveTab();
   void SetFaviconData(int tab_id, const std::string& url, const std::string& data);
   void DockTab(int id);
@@ -210,6 +213,12 @@ class Controller {
   void Reload(bool ignore_cache = false);
   void OpenSettings();
   void ToggleSidebar();
+  // 🌐F (View > Enter Full Screen), ⌃⌘F: the first press hides the sidebar so the tab fills the window, the
+  // second goes native full screen, the third leaves it (and shows a sidebar the first press hid).
+  void FullScreenStep();
+  int FullScreenStage();  // 0 normal, 1 the tab fills the window, 2 native full screen.
+  bool ShellFullScreen();
+  void OnShellFullscreen(CefRefPtr<CefWindow> shell);
   // `attempt` counts retries after a network failure (launch can beat the network).
   void RefreshGitHub(int attempt = 0);
   void RefreshGmail();

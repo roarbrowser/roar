@@ -1225,13 +1225,14 @@ async function tabMenu(t, e) {
     ${t.group ? '<button data-act="ungroup">Remove from group</button>' : ''}
     ${!t.ghost && state.spaces.length > 1 ? `<hr><div class="head">Move to space</div>${state.spaces.filter((sp) => sp.id !== state.activeSpace).map((sp) => `<button data-act="space" data-s="${sp.id}">${dot(sp.color)}${esc(sp.name)}</button>`).join('')}` : ''}
     <hr><button data-act="rename">Rename…</button>${t.name ? '<button data-act="unname">Reset name</button>' : ''}
-    ${t.agentMark ? '<button data-act="clearAgent">Clear agent mark</button>' : ''}${t.split ? '<button data-act="unsplit">Separate tabs</button>' : ''}${t.floating ? '' : '<button data-act="float">Open in floating window</button>'}
+    ${t.agentMark ? '<button data-act="clearAgent">Clear agent mark</button>' : ''}${t.split ? '<button data-act="unsplit">Separate tabs</button>' : ''}${t.floating ? '' : '<button data-act="float">Open in floating window</button>'}<button data-act="pip">Picture in picture</button>
     ${ab ? `<button data-act="adblock" role="menuitemcheckbox" aria-checked="${ab.excluded}" title="${esc(ab.site)}">${ab.excluded ? '✓ ' : ''}Don't block ads on this site</button>` : ''}
     ${boards ? boardItems(boards) + '<hr>' : ''}<button data-act="close">Close tab</button>`, e, (act, d) => {
     if (boardAct(act, d)) return hideCtx();
     if (act === 'movePrev' || act === 'moveNext') moveTab(t, place, act);
     else if (act === 'space') ask({ cmd: 'tab.space', id: t.id, space: +d.s });
     else if (act === 'float') ask({ cmd: 'tab.float', id: t.id });
+    else if (act === 'pip') ask({ cmd: 'tab.pip', id: t.id });
     else if (act === 'adblock') ask({ cmd: 'tab.adblock', id: t.id, what: 'toggle' });
     else if (act === 'clearAgent') ask({ cmd: 'tab.clearAgent', id: t.id });
     else if (act === 'unsplit') ask({ cmd: 'tab.unsplit', id: t.id });

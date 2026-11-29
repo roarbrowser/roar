@@ -107,6 +107,12 @@ void SetDrivenFrame(void* tab_window, bool show);
 void SetFloating(void* window, bool floating, const std::string& title);
 // Keeps an extension popup or window above Roar's tab windows while Roar is active.
 void KeepAbove(void* window);
+#ifdef __APPLE__
+// Native macOS full screen for a shell window (Controller::FullScreenStep): makes it full-screen capable, then
+// toggles AppKit full screen on it. macOS refuses full screen while the screen is locked (tests/pip_fullscreen_test).
+bool IsFullScreen(void* window);
+void SetFullScreen(void* window, bool on);
+#endif
 void CopyText(const std::string& text);
 // Asks, in a sheet on |window|, how far back to clear |what| ("history",
 // "cookies"). |done| gets the cutoff in Unix seconds (0 for all time); it is

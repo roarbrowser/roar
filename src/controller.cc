@@ -20,6 +20,7 @@
 #include "link_clean.h"
 #include "space_rules.h"
 #include "model_chat.h"
+#include "pip_runner.h"
 
 #include <algorithm>
 #include <cctype>
@@ -634,6 +635,9 @@ class ShellDelegate : public CefWindowDelegate {
   }
   void OnWindowActivationChanged(CefRefPtr<CefWindow> window, bool active) override {
     if (active) Controller::Get()->OnShellActivated(window);
+  }
+  void OnWindowFullscreenTransition(CefRefPtr<CefWindow> window, bool is_completed) override {
+    if (is_completed) Controller::Get()->OnShellFullscreen(window);
   }
   CefRect GetInitialBounds(CefRefPtr<CefWindow> window) override {
     return bounds_.width > 0 ? bounds_ : CefDisplay::GetPrimaryDisplay()->GetWorkArea();
@@ -2193,6 +2197,7 @@ CefRect Controller::ContentRect() {
 #else
   CefRect r = win_->shell ? win_->shell->GetBounds() : CefRect();
 #endif
+  if (!win_->sidebar_visible && ShellFullScreen()) return r;  // Edge to edge.
   int left = win_->sidebar_visible ? SidebarWidth() : kGutter;
   int top = win_->sidebar_visible ? kGutter : 40;  // Clear the traffic lights.
   return CefRect(r.x + left, r.y + top, std::max(0, r.width - left - kGutter),
@@ -3155,28 +3160,28 @@ void Controller::ExtractActive(const std::string& target, int tab_id, const std:
                              JsString(nonce) + ");");
 }
 
-void Controller::PictureInPicture() {
-  Tab* tab = ActiveTab();
-  auto browser = tab ? (tab->view ? tab->view->GetBrowser() : nullptr) : nullptr;
-  if (!browser) return;
-  // Runtime.evaluate with userGesture satisfies the API's activation rule.
-  static const char kScript[] = R"JS((async () => {
-    // Look in the page and any same-origin frames.
-    const docs = [document];
-    for (const f of document.querySelectorAll('iframe')) { try { if (f.contentDocument) docs.push(f.contentDocument); } catch {} }
-    for (const d of docs) if (d.pictureInPictureElement) { await d.exitPictureInPicture(); return 'exit'; }
-    const videos = docs.flatMap(d => [...d.querySelectorAll('video')]).filter(v => v.readyState > 0);
-    if (!videos.length) return 'none';
-    const area = v => { const r = v.getBoundingClientRect(); return r.width * r.height; };
-    const pick = videos.find(v => !v.paused) || videos.sort((a, b) => area(b) - area(a))[0];
-    await pick.requestPictureInPicture();
-    return 'enter';
-  })())JS";
-  auto params = CefDictionaryValue::Create();
-  params->SetString("expression", kScript);
-  params->SetBool("userGesture", true);
-  params->SetBool("awaitPromise", true);
-  browser->GetHost()->ExecuteDevToolsMethod(0, "Runtime.evaluate", params);
+void Controller::PictureInPicture(int tab_id) {
+  Tab* tab = tab_id ? FindTab(tab_id) : ActiveTab();
+  auto browser = tab && tab->view ? tab->view->GetBrowser() : nullptr;
+  if (!browser) return ShowHint("No video on this page.");
+  int id = tab->id;
+  PipRunner::Run(browser, [id](const std::string& result) { Controller::Get()->OnPipResult(id, result); });
+}
+
+void Controller::OnPipResult(int tab_id, const std::string& result) {
+  if (getenv("ROAR_VIEW_TEST")) fprintf(stderr, "pip: %s\n", result.c_str());
+  if (result == "enter" || result == "exit") return;
+  Tab* tab = FindTab(tab_id);
+  if (!tab) return;
+  WinScope scope(this, WinOf(*tab));
+  if (result == "none") return ShowHint("No video on this page.");
+  if (result == "blocked" && !tab->floating) {
+    // The page's Permissions-Policy turns picture in picture off for good; a floating tab still stays on top.
+    ActivateTab(tab_id);
+    FloatActiveTab();
+    return ShowHint("This site blocks picture in picture, so the tab floats instead.");
+  }
+  ShowHint("Picture in picture didn't start on this page.");
 }
 
 void Controller::FloatActiveTab() {
@@ -3382,11 +3387,57 @@ void Controller::PollSidebarDragEnd() {
 }
 
 void Controller::ToggleSidebar() {
+  win_->fill_hid_sidebar = false;
   win_->sidebar_visible = !win_->sidebar_visible;
   win_->sidebar_panel->SetVisible(win_->sidebar_visible);
   platform::SetSidebarButton(win_->shell->GetWindowHandle(), !win_->sidebar_visible);
   if (win_->sidebar_button) win_->sidebar_button->SetVisible(!win_->sidebar_visible);
   win_->shell->Layout();
+  Relayout();
+}
+
+bool Controller::ShellFullScreen() {
+  if (!win_ || !win_->shell) return false;
+#ifdef _WIN32
+  return win_->shell->IsFullscreen();
+#else
+  return platform::IsFullScreen(win_->shell->GetWindowHandle());
+#endif
+}
+
+int Controller::FullScreenStage() {
+  if (!win_ || !win_->shell) return 0;
+  if (ShellFullScreen()) return 2;
+  return win_->sidebar_visible ? 0 : 1;
+}
+
+void Controller::FullScreenStep() {
+  if (!win_ || !win_->shell) return;
+  switch (FullScreenStage()) {
+    case 0:
+      ToggleSidebar();
+      win_->fill_hid_sidebar = true;
+#ifdef _WIN32
+      ShowHint("Press F11 again for full screen.");
+#else
+      ShowHint("Press 🌐F again for full screen.");
+#endif
+      break;
+#ifdef _WIN32
+    case 1: win_->shell->SetFullscreen(true); break;
+    default: win_->shell->SetFullscreen(false); break;  // OnShellFullscreen brings the sidebar back.
+#else
+    case 1: platform::SetFullScreen(win_->shell->GetWindowHandle(), true); break;
+    default: platform::SetFullScreen(win_->shell->GetWindowHandle(), false); break;
+#endif
+  }
+}
+
+void Controller::OnShellFullscreen(CefRefPtr<CefWindow> shell) {
+  WinScope scope(this, WinOfShell(shell));
+  if (!scope.set) return;
+  if (getenv("ROAR_VIEW_TEST")) fprintf(stderr, "fullscreen: transition done, full=%d\n", ShellFullScreen());
+  if (!ShellFullScreen() && win_->fill_hid_sidebar && !win_->sidebar_visible) ToggleSidebar();
   Relayout();
 }
 
@@ -4421,6 +4472,7 @@ void Controller::RunCommand(const std::string& id) {
     NewTab(std::string(kAgentMdUrl) + "?path=" + CefURIEncode(id.substr(8), false).ToString(), true);
   }
   else if (id == "pip") PictureInPicture();
+  else if (id == "fullScreen") FullScreenStep();
   else if (id == "float") FloatActiveTab();
   else if (id == "back") Back();
   else if (id == "forward") Forward();
@@ -5213,6 +5265,7 @@ std::string Controller::StateJson() {
   }
   root->SetList("groups", groups);
   root->SetInt("activeSpace", state.active_space);
+  root->SetInt("fullScreen", FullScreenStage());
   root->SetBool("split", VisibleIds().size() == 2);
   if (SplitPair* p = SplitOf(win_->active_id)) root->SetDouble("splitRatio", p->ratio);
   root->SetBool("appActive", platform::AppActive());
@@ -6025,6 +6078,9 @@ bool Controller::HandleQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> 
       FindTab(NewTab(t->url, false, t->pinned, t->last_active, space))->agent = mark;
       CloseTab(id, Close::kMove);
     }
+    callback->Success("");
+  } else if (cmd == "tab.pip") {
+    PictureInPicture(int_arg("id"));
     callback->Success("");
   } else if (cmd == "tab.float") {
     // Floating works on the active tab.
@@ -7723,6 +7779,14 @@ bool Controller::OnKey(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event, 
   }
   if (ctrl && !cmd && !shift && !alt && key == 'W') {
     CloseActiveUnlessKept();
+    return true;
+  }
+#ifdef _WIN32
+  if (key == 0x7A && !cmd && !shift && !alt) {  // F11
+#else
+  if (cmd && ctrl && !shift && !alt && key == 'F') {
+#endif
+    FullScreenStep();
     return true;
   }
   if (!cmd || ctrl) return false;
