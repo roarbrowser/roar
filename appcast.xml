@@ -695,5 +695,14 @@ You only need the DMG. The other files are source code that Roar's open-source l
       <description><![CDATA[Option-click a pinned extension to open its popup in a tab. Right-click a pinned extension for a menu: Open in Tab, Inspect Popup and Unpin.]]></description>
       <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.40.0/Roar-1.40.0.dmg" type="application/octet-stream" sparkle:edSignature="wnqlQJxnq2tkyifXKtlZggcf2m76TjXt3t4+Xnfo8eTwV9W6lfFiz2bJQk8vC92DfvoPRpq03ChoZWDYEWq6BQ==" length="200131030"/>
     </item>
+    <item>
+      <title>1.41.0</title>
+      <pubDate>Sun, 29 Nov 2026 19:54:04 +0000</pubDate>
+      <sparkle:version>14100</sparkle:version>
+      <sparkle:shortVersionString>1.41.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Settings > Spaces: link rules are now a list (site, space, reorder, remove) instead of a text box. Agent sessions no longer need cmux; new sessions open in tmux or Terminal.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.41.0/Roar-1.41.0.dmg" type="application/octet-stream" sparkle:edSignature="SbConhBIc7Rya1fFhgO9jbwmmn16cVqk0utWuaFmNo1mNfU6bOMWsqpzAQzz1jaInkuP3B+r23hGPYIc9FwtCw==" length="200131542"/>
+    </item>
   </channel>
 </rss>
