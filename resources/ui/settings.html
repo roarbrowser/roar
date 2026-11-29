@@ -68,6 +68,17 @@ pre { margin: 6px 0; font: 12px/1.6 var(--mono); background: var(--ground); bord
 .as-banner::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--mane); }
 .as-banner span { flex: 1; }
 .as-banner .btn { padding: 4px 12px; border-radius: 999px; background: var(--mane); color: #2a1604; font-weight: 600; }
+/* Spaces › Open links from other apps in: one rule per row (site, space, Remove), in match order. */
+.lr-list { flex-basis: 100%; display: grid; gap: 6px; }
+.lr-list:empty { display: none; }
+.lr-item { grid-template-columns: 22px minmax(0, 1fr) minmax(120px, 180px) auto; gap: 8px; }
+.lr-item input.query { width: 100%; }
+.lr-item select { width: 100%; min-width: 0; }
+.lr-item .grip { padding: 6px; opacity: 1; }  /* Always shown: the order decides which rule wins. */
+.lr-item .lr-err { grid-column: 2 / -1; margin-top: -2px; font-size: 12px; color: var(--danger); }
+.lr-item .lr-err:empty { display: none; }
+.lr-item [aria-invalid="true"] { border-color: var(--danger); }
+.lr-foot { flex-basis: 100%; padding-bottom: 4px; }
 .sp-row { align-items: flex-start; }
 .sp-chips { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; padding-bottom: 4px; }
 .sp-chip { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px 5px 10px; border-radius: 999px; font-size: 12.5px; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--rule); }
@@ -204,7 +215,9 @@ nav a.ai-nav.in { color: var(--ink); }
         <option value="0">Fit to width</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></div>
       <h3>Spaces</h3>
       <div class="row"><span class="name"><span id="spaces"></span><small>Rename, remove and agent access are in each space's sidebar menu.</small></span><span class="end"><button class="btn" id="space-add">Add space</button></span></div>
-      <div class="row"><label class="name" for="space-rules">Open links from other apps in<small>One rule per line: a site, then a space name. <code>github.com/acme Work</code> sends that path, <code>figma.com Design</code> the site and its subdomains, <code>*.atlassian.net Work</code> a pattern. The first match wins; other links open in the current space.</small></label><textarea class="query" id="space-rules" data-set="spaceRules" rows="4" spellcheck="false" placeholder="github.com/acme Work"></textarea></div>
+      <div class="row lr-row"><span class="name" id="lr-label">Open links from other apps in<small id="lr-help">Links open in the space of the first rule that matches; anything else opens in the current space.</small></span>
+        <ol class="ch-list lr-list" id="space-rules" aria-labelledby="lr-label" aria-describedby="lr-help"></ol>
+        <span class="lr-foot"><button class="btn" id="lr-add">Add rule</button></span><span id="lr-site-hint" hidden>A site such as figma.com (with its subdomains), a path such as github.com/acme or a pattern such as *.atlassian.net</span></div>
     </section>
 
     <section id="modules"><h2>Sidebar modules</h2>
@@ -391,6 +404,7 @@ end tell</pre>
 <script src="cl-session.js"></script>
 <script src="agent-setup.js"></script>
 <script src="chat-core.js"></script>
+<script src="space-rules.js"></script>
 <script>
 // Agent CLIs need macOS sandbox-exec; the Windows build can't start them yet.
 if (/^Win/.test(navigator.platform)) document.getElementById('code-copy').textContent = "Coding assistants can't run here yet: on Windows, Roar has no sandbox for them.";
@@ -577,6 +591,7 @@ function apply(s) {
   $('default-status').textContent = st.isDefaultBrowser ? 'Roar is your default browser.' : 'Links from other apps open elsewhere.';
   $('default-status').className = st.isDefaultBrowser ? 'status ok' : '';
   $('spaces').textContent = s.spaces.map((sp) => sp.name).join(' · ');
+  lrShow(s);
   hermesRow(s);
   hermitRow(s);
   $('gh-on').checked = s.github.enabled;
@@ -1056,6 +1071,120 @@ $('chat-providers').addEventListener('drop', (e) => {
   chatDragging = '';
   chatDropClear();
   if (li.dataset.item !== id) chatMove(id, chatIndex(li.dataset.item));
+});
+// Spaces › Open links from other apps in: rows (space-rules.js) saved as settings.spaceRules on every change.
+// lrRows also holds rows not saved yet (no site); lrSaved is the text they were last loaded from or saved as.
+// While saves are on the way, their answers carry older text than lrSaved, so lrShow leaves the rows alone.
+let lrRows = [], lrSaved = null, lrNames = null, lrSpaces = [], lrSaving = 0;
+const lrBox = $('space-rules');
+const lrSave = () => (lrSaving++, set({ spaceRules: (lrSaved = spaceRulesText(lrRows)) }).finally(() => lrSaving--));
+const lrSite = 'A site such as figma.com (with its subdomains), a path such as github.com/acme or a pattern such as *.atlassian.net';
+const lrOptions = (r) => {
+  const hit = spaceRulesSpace(lrSpaces, r.space);
+  return (r.space.trim() ? '' : '<option value="" selected disabled>Pick a space</option>')
+    + (r.space.trim() && !hit ? `<option value="${esc(r.space)}" selected>${esc(r.space)} (deleted space)</option>` : '')
+    + lrSpaces.map((sp) => `<option value="${esc(sp.name)}"${sp === hit ? ' selected' : ''}>${esc(sp.name)}</option>`).join('');
+};
+// The labels that name a row by its place and contents, and its problem; a new row shows one once its site was left.
+const lrLabels = (li) => {
+  const i = +li.dataset.i, r = lrRows[i], n = lrRows.length, what = r.site.trim() || 'no site';
+  const bad = r.fresh ? '' : spaceRulesProblem(r, lrSpaces);
+  li.querySelector('[data-lr-grip]').setAttribute('aria-label', `Rule ${i + 1} of ${n}: ${what}${r.space.trim() ? ' to ' + r.space.trim() : ''}. Arrow keys move it.`);
+  li.querySelector('[data-lr-remove]').setAttribute('aria-label', `Remove rule ${i + 1}: ${what}`);
+  li.querySelector('.lr-err').textContent = bad;
+  const site = li.querySelector('[data-lr-site]'), space = li.querySelector('[data-lr-space]');
+  const siteBad = !!bad && (!r.site.trim() || /\s/.test(r.site.trim()));
+  site.setAttribute('aria-invalid', String(siteBad));
+  space.setAttribute('aria-invalid', String(!!bad && !siteBad));
+};
+const lrItem = (r, i) => `<li class="ch-item lr-item" data-i="${i}"><button class="grip" draggable="true" data-lr-grip title="Drag to reorder. The first rule that matches wins.">${'<i></i>'.repeat(3)}</button>`
+  + `<input type="text" class="query" data-lr-site value="${esc(r.site)}" placeholder="github.com/acme" aria-label="Rule ${i + 1} site" title="${lrSite}" aria-describedby="lr-err-${i} lr-site-hint" spellcheck="false" autocomplete="off">`
+  + `<select data-lr-space aria-label="Rule ${i + 1} space" aria-describedby="lr-err-${i}">${lrOptions(r)}</select>`
+  + `<button class="btn" data-lr-remove>Remove</button><small class="lr-err" id="lr-err-${i}" aria-live="polite"></small></li>`;
+// Rebuilds the list; |focus| ([row, '[data-lr-…]']) gets the focus afterwards, else Add rule when no row is left.
+const lrPaint = (focus) => {
+  lrBox.innerHTML = lrRows.map(lrItem).join('');
+  for (const li of lrBox.children) lrLabels(li);
+  if (focus) (lrBox.children[focus[0]]?.querySelector(focus[1]) || $('lr-add')).focus();
+};
+// From apply(): new text (first load, Reset settings) replaces the rows; renamed or removed spaces repaint them.
+function lrShow(s) {
+  const text = s.settings.spaceRules || '', names = s.spaces.map((sp) => sp.name).join('\n');
+  lrSpaces = s.spaces;
+  if (lrSaving) return;
+  if (text !== lrSaved) lrRows = spaceRulesParse((lrSaved = text));
+  else if (names === lrNames || lrBox.contains(document.activeElement)) return;
+  lrNames = names;
+  lrPaint();
+}
+const lrRow = (e) => e.target.closest?.('#space-rules [data-i]');
+const lrMove = (from, to) => {
+  if (to < 0 || to >= lrRows.length || to === from) return;
+  lrRows.splice(to, 0, ...lrRows.splice(from, 1));
+  lrPaint([to, '[data-lr-grip]']);
+  lrSave();
+};
+$('lr-add').onclick = () => {
+  lrRows.push({ site: '', space: spaceRulesSpace(lrSpaces, lrRows.at(-1)?.space)?.name || lrSpaces[0]?.name || '', fresh: true });
+  lrPaint([lrRows.length - 1, '[data-lr-site]']);
+};
+lrBox.addEventListener('input', (e) => {
+  const li = lrRow(e);
+  if (li && e.target.matches('[data-lr-site]')) lrRows[+li.dataset.i].site = e.target.value;
+});
+lrBox.addEventListener('change', (e) => {
+  const li = lrRow(e);
+  if (!li) return;
+  const r = lrRows[+li.dataset.i];
+  if (e.target.matches('[data-lr-site]')) e.target.value = r.site = spaceRulesSite(e.target.value);
+  else { r.space = e.target.value; e.target.innerHTML = lrOptions(r); }  // Drops "(deleted space)" once another is picked.
+  r.fresh = false;
+  lrLabels(li);
+  lrSave();
+});
+lrBox.addEventListener('focusout', (e) => {
+  const li = lrRow(e);
+  if (li && e.target.matches('[data-lr-site]') && lrRows[+li.dataset.i].fresh) lrRows[+li.dataset.i].fresh = false, lrLabels(li);
+});
+lrBox.addEventListener('click', (e) => {
+  const li = lrRow(e);
+  if (!li || !e.target.closest('[data-lr-remove]')) return;
+  const i = +li.dataset.i;
+  lrRows.splice(i, 1);
+  lrPaint([Math.min(i, lrRows.length - 1), '[data-lr-remove]']);
+  lrSave();
+});
+lrBox.addEventListener('keydown', (e) => {
+  const li = lrRow(e);
+  if (!li || !e.target.matches('[data-lr-grip]') || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+  e.preventDefault();
+  lrMove(+li.dataset.i, +li.dataset.i + (e.key === 'ArrowUp' ? -1 : 1));
+});
+let lrDragging = -1;
+const lrDropClear = () => { for (const x of lrBox.querySelectorAll('.drop')) x.classList.remove('drop'); };
+lrBox.addEventListener('dragstart', (e) => {
+  const li = lrRow(e);
+  if (!li || !e.target.matches?.('[data-lr-grip]')) return;
+  lrDragging = +li.dataset.i;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', String(lrDragging));
+  e.dataTransfer.setDragImage(li, 12, 12);
+});
+lrBox.addEventListener('dragover', (e) => {
+  const li = lrRow(e);
+  if (lrDragging < 0 || !li) return;
+  e.preventDefault();
+  if (!li.classList.contains('drop')) lrDropClear(), li.classList.add('drop');
+});
+lrBox.addEventListener('dragend', () => { lrDragging = -1; lrDropClear(); });
+lrBox.addEventListener('drop', (e) => {
+  const li = lrRow(e);
+  if (lrDragging < 0 || !li) return;
+  e.preventDefault();
+  const from = lrDragging;
+  lrDragging = -1;
+  lrDropClear();
+  lrMove(from, +li.dataset.i);
 });
 $('tweaks-shared').onchange = (e) => {
   if (e.target.checked && !confirm('Copy every Site tweak from every space to all your spaces? Scripts run on your logged-in sites there too, so check you trust them all first.')) return void (e.target.checked = false);
