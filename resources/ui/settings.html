@@ -86,6 +86,33 @@ pre { margin: 6px 0; font: 12px/1.6 var(--mono); background: var(--ground); bord
 .sp-chip:has(input:checked) { background: var(--mane-soft); color: var(--mane-ink); box-shadow: none; }
 .sp-chip input:checked { background: var(--mane); box-shadow: 0 0 0 2px color-mix(in srgb, var(--mane) 35%, transparent); }
 .sp-chip:has(input:focus-visible) { outline: 2px solid var(--mane); outline-offset: 1px; }
+/* Settings > Spaces: a row per space in sidebar order. The face is the space's sidebar dot (or icon) as it shows there:
+   lit when it is the space you are in, with the green corner light when agents may reach it. */
+.sp-list { display: grid; border-top: 1px solid var(--rule); }
+.sp-item { grid-template-columns: 22px 34px minmax(0, 1fr); align-items: start; gap: 0 10px; padding: 10px 0; border-bottom: 1px solid var(--rule); border-radius: 0; }
+.sp-item.drop { border-radius: 8px; }
+.sp-item .grip { opacity: 1; padding: 6px; margin-top: 5px; }  /* Always shown: the order is the dots' order and ⌃1–⌃9. */
+.sp-face { position: relative; width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; font-size: 19px; line-height: 1; }
+.sp-face::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--dot, var(--ink-3)); transition: background .2s; }
+.sp-face.icon::before { display: none; }
+.sp-face.current { background: var(--hover); }
+.sp-face.agents::after { content: ""; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: #7aa898; box-shadow: 0 0 0 1.5px var(--panel); }
+.sp-face.current.agents::after { box-shadow: 0 0 0 1.5px var(--hover); }
+.sp-main { display: grid; gap: 8px; min-width: 0; }
+.sp-line { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.sp-line input[data-sp-name] { flex: 1; min-width: 0; font-weight: 500; }
+.sp-line kbd { flex: none; width: 30px; box-sizing: border-box; text-align: center; }
+.sp-agents { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--ink-2); }
+.sp-gone { visibility: hidden; }  /* Keeps the columns lined up where a row has no shortcut or can't be removed. */
+.sp-swatches { display: flex; flex-wrap: wrap; gap: 7px; flex: 1; }
+.sp-swatches button { width: 18px; height: 18px; padding: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
+.sp-swatches button[aria-checked="true"] { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--ink); }
+.sp-swatches button:focus-visible { outline: 2px solid var(--mane); outline-offset: 4px; }
+.sp-line [data-sp-remove], .sp-look input[data-sp-icon] { flex: none; width: 84px; box-sizing: border-box; text-align: center; }
+.sp-swatches button[data-sp-color=""] { box-shadow: inset 0 0 0 1.5px var(--ink-3); }  /* Default: no color, so a hollow ring. */
+.sp-swatches button[data-sp-color=""][aria-checked="true"] { box-shadow: inset 0 0 0 1.5px var(--ink-3), 0 0 0 2px var(--panel), 0 0 0 3.5px var(--ink); }
+.sp-foot { padding: 10px 0 4px; }
+@media (prefers-reduced-motion: reduce) { .sp-face::before { transition: none; } }
 /* Notifications: one row per type, columns line up under .nt-head. */
 .nt-head, .row.nt { display: grid; grid-template-columns: 1fr 92px 56px 40px; gap: 12px; align-items: center; }
 .nt-head { font-size: 12px; color: var(--ink-3); padding: 4px 0; border-bottom: 1px solid var(--rule); }
@@ -213,8 +240,10 @@ nav a.ai-nav.in { color: var(--ink); }
       <h3>Pinned tiles</h3>
       <div class="row"><label class="name" for="pin-cols">Most tiles per row<small>Pinned tabs are icon tiles that stretch to fill each row; this caps how many sit in one row. Point at a tile for its name.</small></label><select id="pin-cols" data-set="pinnedColumns" data-kind="number">
         <option value="0">Fit to width</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></div>
-      <h3>Spaces</h3>
-      <div class="row"><span class="name"><span id="spaces"></span><small>Rename, remove and agent access are in each space's sidebar menu.</small></span><span class="end"><button class="btn" id="space-add">Add space</button></span></div>
+      <h3 id="sp-label">Spaces</h3>
+      <p class="as-hint" id="sp-help">In the order of the dots in the sidebar, which ⌃1 to ⌃9 follow. Drag a row to move it.</p>
+      <ol class="ch-list sp-list" id="space-list" aria-labelledby="sp-label" aria-describedby="sp-help"></ol>
+      <div class="sp-foot"><button class="btn" id="space-add">Add space</button></div>
       <div class="row lr-row"><span class="name" id="lr-label">Open links from other apps in<small id="lr-help">Links open in the space of the first rule that matches; anything else opens in the current space.</small></span>
         <ol class="ch-list lr-list" id="space-rules" aria-labelledby="lr-label" aria-describedby="lr-help"></ol>
         <span class="lr-foot"><button class="btn" id="lr-add">Add rule</button></span><span id="lr-site-hint" hidden>A site such as figma.com (with its subdomains), a path such as github.com/acme or a pattern such as *.atlassian.net</span></div>
@@ -590,7 +619,7 @@ function apply(s) {
   $('make-default').hidden = st.isDefaultBrowser;
   $('default-status').textContent = st.isDefaultBrowser ? 'Roar is your default browser.' : 'Links from other apps open elsewhere.';
   $('default-status').className = st.isDefaultBrowser ? 'status ok' : '';
-  $('spaces').textContent = s.spaces.map((sp) => sp.name).join(' · ');
+  spShow(s);
   lrShow(s);
   hermesRow(s);
   hermitRow(s);
@@ -708,7 +737,6 @@ $('gm-signout').onclick = () => {
 };
 $('make-default').onclick = () => ask({ cmd: 'browser.makeDefault' }).then(refresh);
 $('forget').onclick = () => ask({ cmd: 'run', id: 'forgetPages' }).then(refresh);
-$('space-add').onclick = () => ask({ cmd: 'space.add', name: '' }).then(refresh);
 $('imports').onclick = (e) => { const b = e.target.closest('[data-import]'); if (b) ask({ cmd: 'run', id: 'import:' + b.dataset.import }).then(refresh); };
 $('cdp-relaunch').onclick = () => ask({ cmd: 'run', id: 'relaunch' });
 $('check-updates').onclick = () => ask({ cmd: 'run', id: 'checkUpdates' });
@@ -1077,6 +1105,133 @@ $('chat-providers').addEventListener('drop', (e) => {
 // While saves are on the way, their answers carry older text than lrSaved, so lrShow leaves the rows alone.
 let lrRows = [], lrSaved = null, lrNames = null, lrSpaces = [], lrSaving = 0;
 const lrBox = $('space-rules');
+// Settings > Spaces: a row per space in sidebar order, with everything the sidebar's space menu sets (name, color,
+// icon, agent access, remove) plus the order. Each change saves at once through the same space.* commands.
+const SP_COLORS = ['', '#e5484d', '#f76b15', '#ffc53d', '#46a758', '#12a594', '#0090ff', '#8e4ec6', '#d6409f'];  // = sidebar COLORS (tests/space_color_test.cc)
+const SP_COLOR_NAMES = { '#e5484d': 'Red', '#f76b15': 'Orange', '#ffc53d': 'Yellow', '#46a758': 'Green', '#12a594': 'Teal', '#0090ff': 'Blue', '#8e4ec6': 'Purple', '#d6409f': 'Pink' };
+const spBox = $('space-list');
+let spKey = '', spFocus = null, spState = null, spDragging = null;
+const spItem = (sp, i, s) => {
+  const n = s.spaces.length, name = esc(sp.name), cur = sp.id === s.activeSpace, known = SP_COLORS.includes(sp.color || '');
+  const swatches = SP_COLORS.map((c) => {
+    const on = (sp.color || '') === c, label = SP_COLOR_NAMES[c] || 'Default';
+    return `<button role="radio" data-sp-color="${c}" aria-checked="${on}" tabindex="${on || (!known && !c) ? 0 : -1}" aria-label="${label}" title="${label}" style="background:${c || 'transparent'}"></button>`;
+  }).join('');
+  return `<li class="ch-item sp-item" data-sp="${sp.id}"${sp.color ? ` style="--dot:${esc(sp.color)}"` : ''}>`
+    + `<button class="grip" draggable="true" data-sp-grip title="Drag to reorder" aria-label="${name}${cur ? ' (current space)' : ''}, ${i + 1} of ${n}. Arrow keys move it.">${'<i></i>'.repeat(3)}</button>`
+    + `<span class="sp-face${sp.icon ? ' icon' : ''}${cur ? ' current' : ''}${sp.agents ? ' agents' : ''}" aria-hidden="true">${esc(sp.icon || '')}</span>`
+    + `<div class="sp-main"><div class="sp-line">`
+    + `<input type="text" data-sp-name value="${name}" maxlength="40" aria-label="Name of space ${i + 1}" spellcheck="false" autocomplete="off">`
+    + `<kbd${i < 9 ? ` title="Switches to ${name}"` : ' class="sp-gone" aria-hidden="true"'}>⌃${i < 9 ? i + 1 : ''}</kbd>`
+    + `<label class="sp-agents" title="Let AI agents see and open this space's tabs"><input type="checkbox" class="switch" data-sp-agents${sp.agents ? ' checked' : ''}>Agents</label>`
+    + (sp.id === 0 ? '<button class="btn sp-gone" data-sp-remove tabindex="-1" aria-hidden="true">Remove</button>'
+                   : `<button class="btn" data-sp-remove aria-label="Remove ${name}" title="Its tabs go to Recently closed, which can bring the space back">Remove</button>`)
+    + `</div><div class="sp-line sp-look"><span class="sp-swatches" role="radiogroup" aria-label="Color of ${name}">${swatches}</span>`
+    + `<input type="text" data-sp-icon value="${esc(sp.icon || '')}" maxlength="8" placeholder="Emoji" aria-label="Icon of ${name}, shown in place of its dot" title="An emoji shown in place of the dot; empty shows the dot" spellcheck="false" autocomplete="off">`
+    + `</div></div></li>`;
+};
+// From apply(): repaints when a space changed, but never under the cursor unless one of the row's own actions asked to
+// (spFocus: [space id, selector] gets the focus back afterwards).
+function spShow(s) {
+  const focus = spFocus, key = JSON.stringify([s.activeSpace, s.spaces]);
+  spFocus = null;
+  spState = s;
+  if (!focus && (key === spKey || spBox.contains(document.activeElement))) return;
+  spKey = key;
+  spBox.innerHTML = s.spaces.map((sp, i) => spItem(sp, i, s)).join('');
+  if (!focus) return;
+  const row = spBox.querySelector(`[data-sp="${focus[0]}"]`);
+  let el = row?.querySelector(focus[1]);
+  if (!el || el.classList.contains('sp-gone')) el = row?.querySelector('[data-sp-grip]');
+  (el || $('space-add')).focus();
+  if (el?.matches('input[type=text]')) el.select();
+}
+const spAct = (msg, focus) => ask(msg).then(() => { spFocus = focus || null; return refresh(); });
+const spOf = (el) => {
+  const li = el.closest?.('#space-list [data-sp]');
+  return li && { li, id: +li.dataset.sp, i: [...spBox.children].indexOf(li), sp: spState?.spaces.find((x) => x.id === +li.dataset.sp) };
+};
+const spMove = (id, to, sel) => {
+  if (to < 0 || to >= (spState?.spaces.length || 0)) return;
+  spAct({ cmd: 'space.move', id, index: to }, [id, sel]);
+};
+const spColor = (h, color) => {
+  if (color) h.li.style.setProperty('--dot', color); else h.li.style.removeProperty('--dot');  // The face changes before the round trip.
+  spAct({ cmd: 'space.color', id: h.id, color }, [h.id, `[data-sp-color="${color}"]`]);
+};
+// Name and icon save on Enter or when left; an empty name goes back to the saved one.
+const spCommit = (input) => {
+  const h = spOf(input);
+  if (!h?.sp) return;
+  const isName = input.matches('[data-sp-name]'), v = input.value.trim();
+  const keep = document.activeElement === input ? [h.id, isName ? '[data-sp-name]' : '[data-sp-icon]'] : null;
+  if (isName && !v) return void (input.value = h.sp.name);
+  if (v === (isName ? h.sp.name : h.sp.icon || '')) return;
+  spAct(isName ? { cmd: 'space.rename', id: h.id, name: v } : { cmd: 'space.icon', id: h.id, icon: v }, keep);
+};
+spBox.addEventListener('change', (e) => {
+  const h = spOf(e.target);
+  if (!h) return;
+  if (e.target.matches('[data-sp-name], [data-sp-icon]')) spCommit(e.target);
+  else if (e.target.matches('[data-sp-agents]')) spAct({ cmd: 'space.agents', id: h.id, on: e.target.checked }, [h.id, '[data-sp-agents]']);
+});
+spBox.addEventListener('click', (e) => {
+  const h = spOf(e.target);
+  if (!h) return;
+  const sw = e.target.closest('[data-sp-color]');
+  if (sw) return spColor(h, sw.dataset.spColor);
+  if (!e.target.closest('[data-sp-remove]') || h.id === 0) return;
+  const next = spState.spaces[h.i + 1]?.id ?? spState.spaces[h.i - 1]?.id;
+  spAct({ cmd: 'space.remove', id: h.id }, next != null ? [next, '[data-sp-remove]'] : null);
+});
+spBox.addEventListener('keydown', (e) => {
+  const h = spOf(e.target);
+  if (!h) return;
+  if (e.target.matches('[data-sp-name], [data-sp-icon]')) {
+    if (e.key === 'Enter') { e.preventDefault(); spCommit(e.target); }
+    else if (e.key === 'Escape' && h.sp) e.target.value = e.target.matches('[data-sp-name]') ? h.sp.name : h.sp.icon || '';
+  } else if (e.target.matches('[data-sp-grip]') && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+    e.preventDefault();
+    spMove(h.id, h.i + (e.key === 'ArrowUp' ? -1 : 1), '[data-sp-grip]');
+  } else if (e.target.matches('[data-sp-color]') && /^Arrow(Left|Right|Up|Down)$/.test(e.key)) {
+    e.preventDefault();  // One tab stop per color group; arrows pick the next color, like any radio group.
+    const all = [...h.li.querySelectorAll('[data-sp-color]')], j = all.indexOf(e.target) + (/Left|Up/.test(e.key) ? -1 : 1);
+    spColor(h, all[(j + all.length) % all.length].dataset.spColor);
+  }
+});
+const spDropClear = () => { for (const x of spBox.querySelectorAll('.drop')) x.classList.remove('drop'); };
+spBox.addEventListener('dragstart', (e) => {
+  const h = spOf(e.target);
+  if (!h || !e.target.matches?.('[data-sp-grip]')) return;
+  spDragging = h.id;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', String(h.id));
+  e.dataTransfer.setDragImage(h.li, 12, 12);
+});
+spBox.addEventListener('dragover', (e) => {
+  const h = spOf(e.target);
+  if (spDragging == null || !h) return;
+  e.preventDefault();
+  if (!h.li.classList.contains('drop')) spDropClear(), h.li.classList.add('drop');
+});
+spBox.addEventListener('dragend', () => { spDragging = null; spDropClear(); });
+spBox.addEventListener('drop', (e) => {
+  const h = spOf(e.target);
+  if (spDragging == null || !h) return;
+  e.preventDefault();
+  const id = spDragging;
+  spDragging = null;
+  spDropClear();
+  if (id !== h.id) spMove(id, h.i, '[data-sp-grip]');
+});
+// Add space stays here (the sidebar's New space switches to it) and puts the cursor in the new name.
+$('space-add').onclick = () => ask({ cmd: 'space.add', name: '', switch: false }).then((j) => {
+  const s = typeof j === 'string' ? JSON.parse(j) : j, sp = s.spaces.at(-1);
+  spFocus = sp ? [sp.id, '[data-sp-name]'] : null;
+  apply(s);
+});
+// Spaces change from the sidebar too: coming back to Settings shows them as they are now.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 const lrSave = () => (lrSaving++, set({ spaceRules: (lrSaved = spaceRulesText(lrRows)) }).finally(() => lrSaving--));
 const lrSite = 'A site such as figma.com (with its subdomains), a path such as github.com/acme or a pattern such as *.atlassian.net';
 const lrOptions = (r) => {

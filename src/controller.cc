@@ -18,6 +18,7 @@
 #include "key_passthrough.h"
 #include "install_ping.h"
 #include "link_clean.h"
+#include "space_color.h"
 #include "space_rules.h"
 #include "model_chat.h"
 #include "pip_runner.h"
@@ -3992,13 +3993,21 @@ void Controller::CycleSpace(int step) {
       return SwitchSpace(spaces[((i + step) % n + n) % n].id);
 }
 
-int Controller::AddSpace(const std::string& name) {
+// A new space's first color: a swatch no space has yet, so its dot shows a color, not the Default grey.
+static std::string FreshSpaceColor(const State& state) {
+  std::vector<std::string> used;
+  for (const auto& s : state.spaces) used.push_back(s.color);
+  return roar::NewSpaceColor(used);
+}
+
+int Controller::AddSpace(const std::string& name, bool switch_to) {
   State& state = State::Get();
   int id = state.NewSpaceId();
   state.spaces.push_back({id, name.empty() ? "Space " + std::to_string(state.spaces.size() + 1)
-                                           : name});
+                                           : name, FreshSpaceColor(state)});
   SaveSoon();
-  SwitchSpace(id);
+  if (switch_to) SwitchSpace(id);
+  else PushSidebar();  // Settings adds one without leaving the space Settings is open in.
   return id;
 }
 
@@ -4038,7 +4047,7 @@ void Controller::ImportBrowser(const std::string& browser) {
         if (s.name == p.name) space = s.id;
       if (space < 0) {
         space = state.NewSpaceId();
-        state.spaces.push_back({space, p.name.substr(0, 40), "", {}});
+        state.spaces.push_back({space, p.name.substr(0, 40), FreshSpaceColor(state), {}});
       }
     }
     std::string roar_profile = state.ProfileDir(space);
@@ -4110,6 +4119,7 @@ void Controller::ImportArc() {
       space = state.NewSpaceId();
       state.spaces.push_back({space, name, "", {}});
       ++added_spaces;
+      if (a.color.empty()) state.spaces.back().color = FreshSpaceColor(state);
     }
     if (Space* s = state.FindSpace(space); s && s->color.empty()) s->color = a.color;
     for (const auto& link : a.pinned) {
@@ -6320,7 +6330,7 @@ bool Controller::HandleQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> 
     SwitchSpace(int_arg("id"));
     callback->Success("");
   } else if (cmd == "space.add") {
-    AddSpace(msg->GetString("name"));
+    AddSpace(msg->GetString("name"), !msg->HasKey("switch") || msg->GetBool("switch"));
     callback->Success(StateJson());
   } else if (cmd == "space.move") {
     // Reorders the footer dots, and with them ⌃1–⌃9.

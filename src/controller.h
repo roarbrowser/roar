@@ -267,7 +267,7 @@ class Controller {
   // Spaces: named sets of tabs, each with its own profile.
   void SwitchSpace(int id);
   void CycleSpace(int step);
-  int AddSpace(const std::string& name);
+  int AddSpace(const std::string& name, bool switch_to = true);
   void RenameSpace(int id, const std::string& name);
   void RemoveSpace(int id);
 
