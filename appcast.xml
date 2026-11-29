@@ -704,5 +704,14 @@ You only need the DMG. The other files are source code that Roar's open-source l
       <description><![CDATA[Settings > Spaces: link rules are now a list (site, space, reorder, remove) instead of a text box. Agent sessions no longer need cmux; new sessions open in tmux or Terminal.]]></description>
       <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.41.0/Roar-1.41.0.dmg" type="application/octet-stream" sparkle:edSignature="SbConhBIc7Rya1fFhgO9jbwmmn16cVqk0utWuaFmNo1mNfU6bOMWsqpzAQzz1jaInkuP3B+r23hGPYIc9FwtCw==" length="200131542"/>
     </item>
+    <item>
+      <title>1.42.0</title>
+      <pubDate>Sun, 29 Nov 2026 20:54:05 +0000</pubDate>
+      <sparkle:version>14200</sparkle:version>
+      <sparkle:shortVersionString>1.42.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[New spaces get their own color instead of the grey Default dot. Settings > Spaces now lists every space with its name, color, icon, agent access and Remove, in sidebar order; drag a row to reorder. Add space stays in Settings.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.42.0/Roar-1.42.0.dmg" type="application/octet-stream" sparkle:edSignature="ZieJelxPUnTwgwvdaCA8RcOJ0aF7+9+RG15eBzcqz8TkYPLC2P9dMOlDNs3hdBXO8mPfmm/7E1IFwHegQrqhDA==" length="200144854"/>
+    </item>
   </channel>
 </rss>
