@@ -51,8 +51,9 @@ sed -i '' -E "s|(<key>CFBundleShortVersionString</key><string>)[^<]*|\1$VERSION|
 sed -i '' -E "s|(<key>CFBundleVersion</key><string>)[^<]*|\1$BUILD|" "$PLIST"
 
 # Public builds use the company Developer ID when it is in the keychain, else ad-hoc:
-# an Apple Development identity embeds the developer's real name.
-DEVID="$(security find-identity -v -p codesigning | awk -F'"' '/Developer ID Application/{print $2; exit}')"
+# an Apple Development identity embeds the developer's real name. The company is HighAcre Labs (team
+# 8Q8UR4R4JU, as in build.sh); the keychain may still hold the old Outsource Wisely Developer ID, so match the team.
+DEVID="$(security find-identity -v -p codesigning | awk -F'"' '/Developer ID Application/ && index($2, "(8Q8UR4R4JU)") {print $2; exit}')"
 # One DMG per Mac, never universal: Roar-<v>.dmg (Apple Silicon; the name Sparkle and Homebrew
 # have always used) and, with ROAR_INTEL=1 and third_party/cef-x64, Roar-<v>-intel.dmg with its own feed.
 # Intel is opt-in: the staged x64 CEF alone shipped Intel builds while Intel was frozen (1.7.7).
@@ -65,7 +66,9 @@ ARCHES=(arm64); [[ -n $INTEL ]] && ARCHES+=(x64)
 # Never delete old releases or tags: shipped notices and 3-year written offers point at their source assets.
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
-ROAR_NOTARY_PROFILE="${ROAR_NOTARY_PROFILE:-roar-notary}"
+# HighAcre's notarytool profile (store-credentials with HighAcre's App Store Connect key); ROAR_NOTARY_KEYCHAIN
+# names the keychain it was stored in when that keychain is not the default one.
+ROAR_NOTARY_PROFILE="${ROAR_NOTARY_PROFILE:-roar-highacre}"
 NOTARIZED=1 DMGS=() FEEDS=()
 for ARCH in "${ARCHES[@]}"; do
   if [[ $ARCH == x64 ]]; then APP="$ROOT/build-x64/src/Release/Roar.app" SUFFIX=-intel FEED=appcast-intel.xml
@@ -106,7 +109,7 @@ for ARCH in "${ARCHES[@]}"; do
     if [[ -n ${ROAR_NOTARY_API_KEY:-} ]]; then
       xcrun notarytool submit "$DMG" --key "$ROAR_NOTARY_API_KEY" --key-id "$ROAR_NOTARY_KEY_ID" --issuer "$ROAR_NOTARY_ISSUER" --wait
     else
-      xcrun notarytool submit "$DMG" --keychain-profile "$ROAR_NOTARY_PROFILE" --wait
+      xcrun notarytool submit "$DMG" --keychain-profile "$ROAR_NOTARY_PROFILE" ${ROAR_NOTARY_KEYCHAIN:+--keychain "$ROAR_NOTARY_KEYCHAIN"} --wait
     fi
     xcrun stapler staple "$DMG"
   else

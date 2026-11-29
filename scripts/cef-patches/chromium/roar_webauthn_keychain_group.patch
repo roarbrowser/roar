@@ -1,0 +1,18 @@
+diff --git chrome/browser/webauthn/chrome_web_authentication_delegate.cc chrome/browser/webauthn/chrome_web_authentication_delegate.cc
+--- chrome/browser/webauthn/chrome_web_authentication_delegate.cc
++++ chrome/browser/webauthn/chrome_web_authentication_delegate.cc
+@@ -391,8 +391,12 @@
+ ChromeWebAuthenticationDelegate::TouchIdAuthenticatorConfig
+ ChromeWebAuthenticationDelegate::TouchIdAuthenticatorConfigForProfile(
+     Profile* profile) {
+-  constexpr char kKeychainAccessGroup[] =
+-      MAC_TEAM_IDENTIFIER_STRING "." MAC_BUNDLE_IDENTIFIER_STRING ".webauthn";
++  // Roar: Chromium branding has no team id, so the stock group
++  // (".org.chromium.Chromium.webauthn") is one Roar's signature can never
++  // carry: Touch ID passkeys stayed off. Use the group Roar's entitlements
++  // and provisioning profile grant (scripts/build.sh); change both together.
++#define ROAR_WEBAUTHN_KEYCHAIN_GROUP "8Q8UR4R4JU.com.roarbrowser.roar.webauthn"
++  constexpr char kKeychainAccessGroup[] = ROAR_WEBAUTHN_KEYCHAIN_GROUP;
+ 
+   std::string metadata_secret = profile->GetPrefs()->GetString(
+       webauthn::pref_names::kWebAuthnTouchIdMetadataSecretPrefName);
