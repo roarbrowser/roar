@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Writes appcast-windows-<arch>.xml (the WinSparkle feed on main) for one release installer; windows.yml's
-# appcast job runs it. A feed that already offers this exact installer (same version, length and EdDSA
+# Writes appcast-windows-<arch>.xml in the current directory (the WinSparkle feed; windows.yml's appcast job
+# runs it inside a gh-pages checkout) for one release installer. A feed that already offers this exact installer (same version, length and EdDSA
 # signature, which is deterministic) is left untouched, so a re-run never commits a pubDate-only change.
 # Usage: scripts/windows-appcast.sh <tag> <arch> <build number> <installer> <edSignature> <owner/repo>
 set -euo pipefail
