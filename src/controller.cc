@@ -1304,41 +1304,49 @@ class PreviewShot : public CefDevToolsMessageObserver {
   IMPLEMENT_REFCOUNTING(PreviewShot);
 };
 
-// Asks a tab's own DevTools session for its CDP browserContextId ("" on failure),
-// so profile-scoped work over the pipe can pick that profile's targets.
-class ContextIdQuery : public CefDevToolsMessageObserver {
+// Runs one DevTools method in a tab's own session and hands back its result (nullptr on failure).
+class TabDevToolsQuery : public CefDevToolsMessageObserver {
  public:
-  static void Run(CefRefPtr<CefBrowser> browser, std::function<void(std::string)> cb) {
-    CefRefPtr<ContextIdQuery> q = new ContextIdQuery(std::move(cb));
+  static void Run(CefRefPtr<CefBrowser> browser, const char* method,
+                  std::function<void(CefRefPtr<CefDictionaryValue>)> cb) {
+    CefRefPtr<TabDevToolsQuery> q = new TabDevToolsQuery(std::move(cb));
     // Rising ids above any CEF picks; set before sending, as the result can arrive first.
     static int next_id = 1 << 24;
     q->id_ = ++next_id;
     q->registration_ = browser->GetHost()->AddDevToolsMessageObserver(q);
-    if (!browser->GetHost()->ExecuteDevToolsMethod(q->id_, "Target.getTargetInfo", nullptr)) q->Finish("");
+    if (!browser->GetHost()->ExecuteDevToolsMethod(q->id_, method, nullptr)) q->Finish(nullptr);
   }
   void OnDevToolsMethodResult(CefRefPtr<CefBrowser> browser, int message_id, bool success,
                               const void* result, size_t result_size) override {
     if (message_id != id_) return;
     auto value = success ? CefParseJSON(result, result_size, JSON_PARSER_RFC) : nullptr;
-    auto dict = value && value->GetType() == VTYPE_DICTIONARY ? value->GetDictionary() : nullptr;
-    auto info = dict ? dict->GetDictionary("targetInfo") : nullptr;
-    Finish(info ? info->GetString("browserContextId").ToString() : "");
+    Finish(value && value->GetType() == VTYPE_DICTIONARY ? value->GetDictionary() : nullptr);
   }
 
  private:
-  explicit ContextIdQuery(std::function<void(std::string)> cb) : cb_(std::move(cb)) {}
-  void Finish(std::string context) {
+  explicit TabDevToolsQuery(std::function<void(CefRefPtr<CefDictionaryValue>)> cb) : cb_(std::move(cb)) {}
+  void Finish(CefRefPtr<CefDictionaryValue> result) {
     if (!cb_) return;
     // Posted: dropping the registration inside its own callback can trip the observer list.
-    CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<CefRegistration>, std::function<void(std::string)> cb,
-                                          std::string c) { cb(c); },
-                                       std::move(registration_), std::move(cb_), std::move(context)));
+    CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<CefRegistration>, std::function<void(CefRefPtr<CefDictionaryValue>)> cb,
+                                          CefRefPtr<CefDictionaryValue> r) { cb(r); },
+                                       std::move(registration_), std::move(cb_), std::move(result)));
     cb_ = nullptr;
   }
   int id_ = 0;
-  std::function<void(std::string)> cb_;
+  std::function<void(CefRefPtr<CefDictionaryValue>)> cb_;
   CefRefPtr<CefRegistration> registration_;
-  IMPLEMENT_REFCOUNTING(ContextIdQuery);
+  IMPLEMENT_REFCOUNTING(TabDevToolsQuery);
+};
+
+// A tab's CDP browserContextId ("" on failure), so profile-scoped work over the pipe can pick that profile's targets.
+struct ContextIdQuery {
+  static void Run(CefRefPtr<CefBrowser> browser, std::function<void(std::string)> cb) {
+    TabDevToolsQuery::Run(browser, "Target.getTargetInfo", [cb = std::move(cb)](CefRefPtr<CefDictionaryValue> r) {
+      auto info = r ? r->GetDictionary("targetInfo") : nullptr;
+      cb(info ? info->GetString("browserContextId").ToString() : "");
+    });
+  }
 };
 
 Controller* Controller::Get() {
@@ -5474,6 +5482,42 @@ void Controller::PushSidebarNow() {
   }
   Tab* tab = ActiveTab();
   action_watch::SetActiveUrl(tab ? tab->url : "");
+  NoteShownTab(tab);
+}
+
+// Puts the shown tab's window first in the list extensions' workers answer "the current window" from
+// (ext_shown_shim.h). A browser's window id comes from its own DevTools session (Browser.getWindowForTarget with no
+// target is the session's own), once; it is the id chrome.windows and chrome.tabs use.
+void Controller::NoteShownTab(Tab* tab) {
+  auto browser = tab && tab->view ? tab->view->GetBrowser() : nullptr;
+  if (!browser || !action_watch::Enabled()) return;
+  int bid = browser->GetIdentifier();
+  auto it = ext_window_of_.find(bid);
+  if (it == ext_window_of_.end()) {
+    ext_window_of_[bid] = -1;
+    TabDevToolsQuery::Run(browser, "Browser.getWindowForTarget", [bid](CefRefPtr<CefDictionaryValue> r) {
+      auto* c = Controller::Get();
+      auto it = c->ext_window_of_.find(bid);
+      if (it == c->ext_window_of_.end()) return;  // Closed meanwhile.
+      if (!r || !r->HasKey("windowId")) return void(c->ext_window_of_.erase(it));  // Asked again next time.
+      it->second = r->GetInt("windowId");
+      Tab* now = c->ActiveTab();
+      if (auto b = now && now->view ? now->view->GetBrowser() : nullptr; b && b->GetIdentifier() == bid) c->NoteShownTab(now);
+    });
+    return;
+  }
+  if (it->second < 0) return;
+  std::pair<int, bool> entry{it->second, tab->ghost};
+  if (!shown_windows_.empty() && shown_windows_.front() == entry) return;
+  shown_windows_.erase(std::remove_if(shown_windows_.begin(), shown_windows_.end(),
+                                      [&](const auto& w) { return w.first == entry.first; }),
+                       shown_windows_.end());
+  shown_windows_.push_front(entry);
+  if (shown_windows_.size() > 32) shown_windows_.pop_back();
+  std::string json = "[";
+  for (const auto& [id, ghost] : shown_windows_)
+    json += (json.size() > 1 ? "," : "") + std::string("{\"id\":") + std::to_string(id) + ",\"ghost\":" + (ghost ? "true" : "false") + "}";
+  action_watch::SetShownWindows(json + "]");
 }
 
 void Controller::PushActions(const std::string& json) {
@@ -7349,6 +7393,12 @@ void Controller::OnBrowserClosed(CefRefPtr<CefBrowser> browser) {
   browsers_.erase(browser->GetIdentifier());
   media_watchers_.erase(browser->GetIdentifier());
   key_pass_.erase(browser->GetIdentifier());
+  if (auto w = ext_window_of_.find(browser->GetIdentifier()); w != ext_window_of_.end()) {
+    shown_windows_.erase(std::remove_if(shown_windows_.begin(), shown_windows_.end(),
+                                        [&](const auto& e) { return e.first == w->second; }),
+                         shown_windows_.end());
+    ext_window_of_.erase(w);
+  }
   // A CDP client closed the hint overlay (agents see it as a page): without it roar-mcp can't reach Roar, so make a new one.
   // The view has usually let go of its browser by now, so know it by its page (HintNavigation keeps it there).
   auto frame = browser->GetMainFrame();
@@ -7806,7 +7856,14 @@ bool Controller::OnKey(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event, 
     FullScreenStep();
     return true;
   }
-  if (!cmd || ctrl) return false;
+  // Chromium hears an extension's shortcut (Bitwarden's ⇧⌘L) only in a web tab's window; typed in the sidebar, the
+  // command bar, Find or an extension's popup it went nowhere. Roar's own shortcuts win: this runs only for a key
+  // none of them took.
+  auto forward = [&] {
+    return !key_tab && (IsUiBrowser(browser) || IsExtensionPopup(browser)) &&
+           ForwardExtensionShortcut(event, cmd, ctrl, alt, shift);
+  };
+  if (!cmd || ctrl) return forward();
   if (!shift && !alt) {
     switch (key) {
       case 'T': ShowCommandBar(true); return true;
@@ -7867,7 +7924,42 @@ bool Controller::OnKey(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event, 
     RunCommand("devtools");
     return true;
   }
-  return false;
+  return forward();
+}
+
+bool Controller::ForwardExtensionShortcut(const CefKeyEvent& event, bool cmd, bool ctrl, bool alt, bool shift) {
+  int key = event.windows_key_code;
+  if (!action_watch::IsExtensionShortcut(key, cmd, ctrl, alt, shift)) return false;
+  Tab* tab = ActiveTab();
+  auto browser = tab && tab->view ? tab->view->GetBrowser() : nullptr;
+  if (!browser) return false;
+  // The person typed it, so Roar is in front: the tab takes the keyboard, as a click into it would.
+  FocusTab(tab, true);
+  std::string name = key >= 'A' && key <= 'Z' ? std::string(1, static_cast<char>(std::tolower(key)))
+                     : key >= '0' && key <= '9' ? std::string(1, static_cast<char>(key))
+                     : key == 0xBC ? "," : key == 0xBE ? "." : " ";
+  std::string code = key >= 'A' && key <= 'Z' ? std::string("Key") + static_cast<char>(key)
+                     : key >= '0' && key <= '9' ? std::string("Digit") + static_cast<char>(key)
+                     : key == 0xBC ? "Comma" : key == 0xBE ? "Period" : "Space";
+  // CDP modifiers: Alt 1, Ctrl 2, Meta 4, Shift 8. On Windows Roar's |cmd| is the Ctrl key.
+#ifdef _WIN32
+  int modifiers = (alt ? 1 : 0) | (cmd ? 2 : 0) | (shift ? 8 : 0);
+#else
+  int modifiers = (alt ? 1 : 0) | (ctrl ? 2 : 0) | (cmd ? 4 : 0) | (shift ? 8 : 0);
+#endif
+  // Through Chromium's DevTools input path, like OnMenuKey: the page sees the key, then Chromium's extension
+  // shortcut handling does.
+  for (const char* type : {"rawKeyDown", "keyUp"}) {
+    auto params = CefDictionaryValue::Create();
+    params->SetString("type", type);
+    params->SetInt("modifiers", modifiers);
+    params->SetInt("windowsVirtualKeyCode", key);
+    params->SetInt("nativeVirtualKeyCode", event.native_key_code);  // Without it the key never reaches OnPreKeyEvent.
+    params->SetString("key", name);
+    params->SetString("code", code);
+    browser->GetHost()->ExecuteDevToolsMethod(0, "Input.dispatchKeyEvent", params);
+  }
+  return true;
 }
 
 // The main frame's origin decides, whichever frame has focus: a frame a listed page embeds (its canvas in an iframe,

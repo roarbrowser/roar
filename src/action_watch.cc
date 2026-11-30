@@ -20,6 +20,9 @@ using ssize_t = SSIZE_T;
 #include "include/cef_task.h"
 #include "include/wrapper/cef_closure_task.h"
 
+#include "ext_shortcut.h"
+#include "ext_shown_shim.h"
+
 namespace roar::action_watch {
 namespace {
 
@@ -35,10 +38,12 @@ struct Worker {
   std::string session;
   std::string context;  // CDP browserContextId: one per profile.
   bool busy = false, again = false;
+  std::vector<std::string> shortcuts;  // chrome.commands.getAll() shortcuts, e.g. "⇧⌘L".
 };
 std::map<std::string, Worker> g_workers;   // By target id.
 std::map<std::string, std::string> g_sessions;  // Session id -> target id.
 std::map<std::string, CefRefPtr<CefDictionaryValue>> g_state;  // By target id.
+std::string g_shown = "[]";  // The windows Roar showed, newest first, for kShownWindowShim.
 
 // Runs inside the extension's service worker. Records the icons the extension
 // sets and pings Roar (via the console) whenever its action changes.
@@ -152,14 +157,36 @@ void Refresh(const std::string& target) {
   });
 }
 
-// A worker that is still starting has no chrome.* yet; retry until it does.
+// The extension's keyboard shortcuts (ext_shortcut.h); asked again whenever the shown tab changes, since the person
+// can change them in chrome://extensions/shortcuts.
+void ReadShortcuts(const std::string& target) {
+  auto it = g_workers.find(target);
+  if (it == g_workers.end() || it->second.session.empty()) return;
+  auto e = CefDictionaryValue::Create();
+  e->SetString("expression",
+               "globalThis.chrome && chrome.commands && chrome.commands.getAll ? chrome.commands.getAll().then((l) => "
+               "l.map((c) => c.shortcut).filter(Boolean), () => []) : []");
+  e->SetBool("awaitPromise", true);
+  e->SetBool("returnByValue", true);
+  Send("Runtime.evaluate", e, it->second.session, [target](CefRefPtr<CefDictionaryValue> res) {
+    auto it = g_workers.find(target);
+    auto r = res ? res->GetDictionary("result") : nullptr;
+    auto list = r && r->GetType("value") == VTYPE_LIST ? r->GetList("value") : nullptr;
+    if (it == g_workers.end() || !list) return;
+    it->second.shortcuts.clear();
+    for (size_t i = 0; i < list->GetSize(); ++i) it->second.shortcuts.push_back(list->GetString(i));
+  });
+}
+
+// A worker that is still starting has no chrome.* yet; retry until it does. The shown-window shim goes in first
+// (ext_shown_shim.h), with the list as it is now; it does nothing until chrome.tabs is there.
 void InstallHook(const std::string& target, int tries) {
   auto it = g_workers.find(target);
   if (it == g_workers.end() || tries <= 0) return;
   auto e = CefDictionaryValue::Create();
-  e->SetString("expression", kHook);
+  e->SetString("expression", "globalThis.__roarShown = " + g_shown + ";\n" + kShownWindowShim + ";\n" + kHook);
   Send("Runtime.evaluate", e, it->second.session, [target, tries](CefRefPtr<CefDictionaryValue> res) {
-    if (res && !res->HasKey("exceptionDetails")) return Refresh(target);
+    if (res && !res->HasKey("exceptionDetails")) return ReadShortcuts(target), Refresh(target);
     CefPostDelayedTask(TID_UI, base::BindOnce(&InstallHook, target, tries - 1), 500);
   });
 }
@@ -218,6 +245,11 @@ void OnMessage(const std::string& text) {
   } else if (method == "Target.detachedFromTarget") {
     auto it = g_sessions.find(params->GetString("sessionId"));
     if (it != g_sessions.end()) Forget(it->second);
+  } else if (method == "Runtime.executionContextCreated") {
+    // A worker Chromium stopped and started again keeps its target and Roar's session, but not what Roar put in
+    // it: put it in again (both parts skip a worker that has them, as on the first attach).
+    auto it = g_sessions.find(msg->GetString("sessionId"));
+    if (it != g_sessions.end()) InstallHook(it->second, 20);
   } else if (method == "Runtime.consoleAPICalled") {
     auto args = params->GetList("args");
     auto first = args && args->GetSize() ? args->GetDictionary(0) : nullptr;
@@ -292,6 +324,25 @@ void SetActiveUrl(const std::string& url) {
   g_url = url;
   for (const auto& w : g_workers)
     if (!w.second.session.empty()) Refresh(w.first);
+}
+
+void SetShownWindows(const std::string& json) {
+  if (json == g_shown) return;
+  g_shown = json;
+  for (const auto& w : g_workers) {
+    if (w.second.session.empty()) continue;
+    auto e = CefDictionaryValue::Create();
+    e->SetString("expression", "globalThis.__roarShown = " + json);
+    Send("Runtime.evaluate", e, w.second.session);
+    ReadShortcuts(w.first);
+  }
+}
+
+bool IsExtensionShortcut(int key, bool cmd, bool ctrl, bool alt, bool shift) {
+  for (const auto& w : g_workers)
+    for (const auto& s : w.second.shortcuts)
+      if (ShortcutMatches(s, key, cmd, ctrl, alt, shift)) return true;
+  return false;
 }
 
 void IsPageAttached(const std::string& url, std::function<void(bool)> cb) {

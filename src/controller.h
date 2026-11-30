@@ -496,6 +496,13 @@ class Controller {
   std::vector<std::string> key_pass_lists_;
   KeyPressLedger key_presses_;  // Each passed-through press reaches the page once (key_passthrough.h).
   bool PageTakesKey(CefRefPtr<CefBrowser> browser, int key, bool cmd, bool ctrl, bool alt, bool shift);
+  // An extension's shortcut typed while Roar's own UI had the keyboard: the shown tab gets it (ext_shortcut.h).
+  bool ForwardExtensionShortcut(const CefKeyEvent& event, bool cmd, bool ctrl, bool alt, bool shift);
+  // Extensions' "current window" (ext_shown_shim.h): each tab browser's Chromium window id, asked once from its own
+  // DevTools session, and the windows Roar showed, newest first, as {window id, ghost}.
+  void NoteShownTab(Tab* tab);
+  std::map<int, int> ext_window_of_;  // Browser id -> Chromium window id (-1: being asked).
+  std::deque<std::pair<int, bool>> shown_windows_;
   std::vector<Download> downloads_;
   int next_download_ = 1;
   std::set<std::pair<int, std::string>> denied_downloads_;  // (CEF item id, url) the user refused.

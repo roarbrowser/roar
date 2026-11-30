@@ -20,6 +20,11 @@ bool Enabled();
 void Start(std::function<void(const std::string&)> on_change);
 // Re-reads every worker's state when the active tab's URL changes.
 void SetActiveUrl(const std::string& url);
+// The Chromium windows of the tabs Roar showed, newest first, as JSON [{"id": 123, "ghost": false}]. Every
+// extension worker answers "the current window" with the first one it can see (ext_shown_shim.h).
+void SetShownWindows(const std::string& json);
+// Whether some extension's chrome.commands shortcut is this key (ext_shortcut.h; cmd is Ctrl on Windows).
+bool IsExtensionShortcut(int key, bool cmd, bool ctrl, bool alt, bool shift);
 // Whether a DevTools client (not Roar's pipe) is attached to a page showing
 // url. cb runs on the UI thread; false when the pipe is off.
 void IsPageAttached(const std::string& url, std::function<void(bool)> cb);
