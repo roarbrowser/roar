@@ -3171,7 +3171,7 @@ void Controller::ExtractActive(const std::string& target, int tab_id, const std:
 void Controller::PictureInPicture(int tab_id) {
   Tab* tab = tab_id ? FindTab(tab_id) : ActiveTab();
   auto browser = tab && tab->view ? tab->view->GetBrowser() : nullptr;
-  if (!browser) return ShowHint("No video on this page.");
+  if (!browser) return ShowHint("No video or canvas on this page.");
   int id = tab->id;
   PipRunner::Run(browser, [id](const std::string& result) { Controller::Get()->OnPipResult(id, result); });
 }
@@ -3182,7 +3182,7 @@ void Controller::OnPipResult(int tab_id, const std::string& result) {
   Tab* tab = FindTab(tab_id);
   if (!tab) return;
   WinScope scope(this, WinOf(*tab));
-  if (result == "none") return ShowHint("No video on this page.");
+  if (result == "none") return ShowHint("No video or canvas on this page.");
   if (result == "blocked" && !tab->floating) {
     // The page's Permissions-Policy turns picture in picture off for good; a floating tab still stays on top.
     ActivateTab(tab_id);

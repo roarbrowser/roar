@@ -1,4 +1,9 @@
-// Picture in picture for any page with a <video> (⇧⌘P, View menu, command bar, tab menu).
+// Picture in picture for any page with a <video> or a <canvas> (⇧⌘P, View menu, command bar, tab menu).
+//
+// A canvas (a remote screen viewer such as noVNC, a game, a map) has no picture in picture of its own: Roar plays
+// its captureStream() in a hidden <video> it adds to the page and puts that in the window. The window shows the
+// canvas live but takes no clicks or keys. Leaving picture in picture stops the stream and removes the video.
+// Any video beats any canvas; a canvas that draws cross-origin images can't be captured ("error").
 //
 // The page's own DevTools session (the one CEF shares among Roar's observers) auto-attaches to every
 // out-of-process iframe (flat sessions), so a player in a cross-origin embed is reachable too. In each frame of
@@ -32,7 +37,7 @@ namespace roar {
 
 class PipRunner : public CefDevToolsMessageObserver {
  public:
-  // |done| gets "enter", "exit", "none" (no video), "blocked" (the page's policy forbids it) or "error".
+  // |done| gets "enter", "exit", "none" (no video or canvas), "blocked" (the page's policy forbids it) or "error".
   using Done = std::function<void(const std::string&)>;
 
   static void Run(CefRefPtr<CefBrowser> browser, Done done) {
@@ -173,8 +178,46 @@ class PipRunner : public CefDevToolsMessageObserver {
       if (c.score >= 0 && (!best || c.score > best->score)) best = &c;
     if (!best) return Finish("none", false);
     std::string script = std::string("(async () => {") + kPick + R"JS(
-  const v = pick()?.v;
-  if (!v) return 'none';
+  const best = pick();
+  if (!best) return 'none';
+  if (best.canvas) {
+    if (!document.pictureInPictureEnabled) return 'blocked';
+    let stream;
+    try { stream = best.canvas.captureStream(); } catch (e) { return 'error:' + (e && e.message); }
+    const v = document.createElement('video');
+    v.muted = true;
+    v.playsInline = true;
+    v.setAttribute('aria-hidden', 'true');
+    v.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
+    const done = () => { for (const t of stream.getTracks()) t.stop(); v.srcObject = null; v.remove(); };
+    v.addEventListener('leavepictureinpicture', done, { once: true });
+    v.srcObject = stream;
+    document.documentElement.appendChild(v);
+    // A canvas only gives a frame when something draws on it, so a still one (a screen that isn't changing) would
+    // leave the video without a size. A 2D canvas is drawn onto itself once in copy mode, which keeps every pixel.
+    const nudge = () => {
+      const g = best.canvas.getContext('2d');
+      if (!g) return;
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalCompositeOperation = 'copy';
+      g.globalAlpha = 1;
+      g.filter = 'none';
+      g.drawImage(best.canvas, 0, 0);
+      g.restore();
+    };
+    try { nudge(); } catch {}
+    try {
+      await Promise.race([v.play(), new Promise((r) => setTimeout(r, 1500))]);
+      for (let i = 0; i < 30 && v.readyState < 1; i++) await new Promise((r) => setTimeout(r, 50));
+      await HTMLVideoElement.prototype.requestPictureInPicture.call(v);
+      return 'enter';
+    } catch (e) {
+      done();
+      return e && e.name === 'NotAllowedError' && !document.pictureInPictureEnabled ? 'blocked' : 'error:' + (e && e.message);
+    }
+  }
+  const v = best.v;
   const off = v.disablePictureInPicture || v.hasAttribute('disablepictureinpicture');
   v.removeAttribute('disablepictureinpicture');
   v.disablePictureInPicture = false;
@@ -251,25 +294,40 @@ class PipRunner : public CefDevToolsMessageObserver {
     browser_->GetHost()->SendDevToolsMessage(json.data(), json.size());
   }
 
-  // pick(): the frame's best video as { v, score }, open shadow roots included. Playing with sound beats
-  // playing muted (a looping banner), which beats loaded but paused; then the visible area decides.
+  // pick(): the frame's best video as { v, score }, else its best canvas as { canvas, score }, open shadow roots
+  // included. Playing with sound beats playing muted (a looping banner), which beats loaded but paused; then the
+  // visible area decides. Any video scores above any canvas (1e9). A canvas must show at least 160x90 on screen,
+  // so tracking pixels and sparklines are never picked.
   static constexpr const char* kPick = R"JS(
   const pick = () => {
-    const vids = [];
+    const vids = [], canvases = [];
     const walk = (root) => {
       vids.push(...root.querySelectorAll('video'));
+      canvases.push(...root.querySelectorAll('canvas'));
       for (const el of root.querySelectorAll('*')) if (el.shadowRoot) walk(el.shadowRoot);
     };
     walk(document);
+    const shown = (el) => {
+      const r = el.getBoundingClientRect();
+      const w = Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0));
+      const h = Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
+      return { w, h };
+    };
     let best = null;
     for (const v of vids) {
       if (!(v.readyState > 0)) continue;
-      const r = v.getBoundingClientRect();
-      const w = Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0));
-      const h = Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
+      const { w, h } = shown(v);
       const playing = !v.paused && !v.ended;
-      const score = (playing ? 4e8 : 0) + (playing && !v.muted && v.volume > 0 ? 2e8 : 0) + Math.min(w * h, 1e8);
+      const score = 1e9 + (playing ? 4e8 : 0) + (playing && !v.muted && v.volume > 0 ? 2e8 : 0) + Math.min(w * h, 1e8);
       if (!best || score > best.score) best = { v, score };
+    }
+    if (best) return best;
+    for (const canvas of canvases) {
+      const { w, h } = shown(canvas);
+      if (w < 160 || h < 90 || !(canvas.width > 0 && canvas.height > 0)) continue;
+      if (getComputedStyle(canvas).visibility === 'hidden') continue;
+      const score = Math.min(w * h, 1e8);
+      if (!best || score > best.score) best = { canvas, score };
     }
     return best;
   };)JS";

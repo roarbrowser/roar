@@ -1,8 +1,9 @@
 // Picture in picture on any page with a video (pip_runner.h) and the two-step full screen (Controller::FullScreenStep).
 // PiP: a plain page, a site that sets disablePictureInPicture, replaces requestPictureInPicture in its own world and
 // closes the window from its enterpictureinpicture handler, a player in a cross-origin iframe (its own process),
-// a page whose Permissions-Policy forbids it (the tab floats instead), and a page without video. Each is started
-// with the ⇧⌘P command and checked from the page's own document, then stopped the same way.
+// a page whose Permissions-Policy forbids it (the tab floats instead), a canvas (a screen viewer: it plays through a
+// hidden video), and a page with neither. Each is started with the ⇧⌘P command and checked from the page's own
+// document, then stopped the same way. Screen sharing: a page's getDisplayMedia gets the picker, not a refusal.
 // Full screen: run fullScreen three times; state.fullScreen goes 0 → 1 (sidebar hidden) → 2 (native) → 0, and
 // the sidebar comes back. Headless windows can't go native full screen, so headless runs skip those steps; WINDOWED=1
 // runs a windowed scratch Roar for them (over SSH: through gui-run). macOS refuses full screen while the screen is
@@ -42,7 +43,14 @@ const pages = {
   '/disabled': () => hostile + video('disablepictureinpicture'),
   '/embed': () => `<p>embed</p><iframe src="${other}/frame" width="520" height="320" allow="autoplay"></iframe>`,
   '/policy': () => video(),
-  '/none': () => '<p>no video here</p>',
+  // A remote screen viewer draws on a canvas (noVNC); nothing changes while the screen stands still, so the first
+  // frame only comes from Roar's requestFrame.
+  '/canvas': () => `<canvas width="640" height="360" style="width:640px;height:360px"></canvas><script>
+    const g = document.querySelector('canvas').getContext('2d'); g.fillStyle = '#2a6'; g.fillRect(0, 0, 640, 360);
+  </script>`,
+  // A sparkline-sized canvas doesn't count.
+  '/none': () => '<p>no video here</p><canvas width="120" height="40"></canvas>',
+  '/share': () => '<p>screen sharing</p>',
 };
 const web = createServer((q, r) => {
   const page = pages[q.url];
@@ -140,11 +148,29 @@ try {
   const floated = (await state()).tabs.find((t) => t.url === site + '/policy');
   check(blocked === 'blocked' && floated?.floating, `/policy: forbidden by Permissions-Policy, so the tab floats (${blocked}, floating=${floated?.floating})`);
 
+  // A canvas plays through a hidden video Roar adds, which goes away again on leaving.
+  {
+    await run(`open:${site}/canvas`);
+    const doc = await find((t) => t.url === site + '/canvas' && t.type === 'page');
+    await sleep(800);
+    await run('pip');
+    const r = await nextResult();
+    await sleep(500);
+    const shown = await evaluate(doc, `JSON.stringify({ pip: document.pictureInPictureElement?.tagName, live: !!document.pictureInPictureElement?.srcObject?.active, w: document.pictureInPictureElement?.videoWidth, px: [...document.querySelector('canvas').getContext('2d').getImageData(10, 10, 1, 1).data].join() })`);
+    check(r === 'enter' && shown?.pip === 'VIDEO' && shown.live && shown.w === 640 && shown.px === '34,170,102,255', `/canvas: ⇧⌘P shows the canvas in picture in picture (${r}, ${JSON.stringify(shown)})`);
+    await run('pip');
+    const out = await nextResult();
+    await sleep(300);
+    const left = await evaluate(doc, `JSON.stringify({ pip: !!document.pictureInPictureElement, videos: document.querySelectorAll('video').length })`);
+    check(out === 'exit' && left && !left.pip && left.videos === 0, `/canvas: ⇧⌘P again leaves it and removes the hidden video (${out}, ${JSON.stringify(left)})`);
+  }
+
   await run(`open:${site}/none`);
   await find((t) => t.url === site + '/none');
   await sleep(800);
   await run('pip');
-  check(await nextResult() === 'none', '/none: no video says so');
+  check(await nextResult() === 'none', '/none: no video (and only a tiny canvas) says so');
+
 
   // Full screen in two steps.
   const s0 = await state();
@@ -189,6 +215,22 @@ try {
   await run('sidebar');
   await sleep(300);
   check((await state()).fullScreen === 0, 'full screen: ⌥⌘B after the first press goes back to step 0');
+
+  // Screen sharing: a page's getDisplayMedia gets Chromium's own picker (a window of its own on Mac), not a refusal.
+  {
+    await run(`open:${site}/share`);
+    const doc = await find((t) => t.url === site + '/share' && t.type === 'page');
+    await sleep(500);
+    const ws = new WebSocket(doc.webSocketDebuggerUrl);
+    await new Promise((r) => (ws.onopen = r));
+    const r = await new Promise((ok) => {
+      ws.onmessage = (e) => { const d = JSON.parse(e.data); if (d.id === 1) ok(d.result?.result?.value); };
+      ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { userGesture: true, awaitPromise: true, returnByValue: true, expression:
+        `Promise.race([navigator.mediaDevices.getDisplayMedia({ video: true }).then(() => 'stream', (e) => 'refused: ' + e.name), new Promise((r) => setTimeout(() => r('picker'), 2500))])` } }));
+    });
+    ws.close();
+    check(r === 'picker', `/share: getDisplayMedia opens the picker (${r})`);
+  }
 } catch (e) {
   check(false, String(e?.stack || e));
 } finally {
