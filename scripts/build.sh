@@ -58,58 +58,9 @@ cp "$CEF_DIR/CREDITS.html" "$RES/CREDITS.html"
 [[ "$ARCH" == x64 ]] && /usr/libexec/PlistBuddy -c "Set :SUFeedURL https://raw.githubusercontent.com/roarbrowser/roar/main/appcast-intel.xml" "$RES/../Info.plist"
 rm -rf "$RES/../Frameworks/Sparkle.framework"
 ditto "$ROOT/third_party/Sparkle/Sparkle.framework" "$RES/../Frameworks/Sparkle.framework"
-# Ad-hoc signatures change every build, so macOS forgets privacy grants
-# (Screen Recording loops on "Quit & Reopen"). Use a stable identity when one exists.
-# A Developer ID identity (needed for notarized releases) wins over Apple Development;
-# it signs with the hardened runtime, a secure timestamp and Roar.entitlements.
-# ROAR_HARDENED=1 does the same with any identity, to test the hardened build locally.
-# Roar is signed by HighAcre Labs (team 8Q8UR4R4JU). Signing keychains may still hold the old Outsource Wisely
-# Developer ID, so pick the Developer ID by team, never the first one listed. ROAR_SIGN_IDENTITY overrides.
-TEAM_ID=8Q8UR4R4JU
-IDS="$(security find-identity -v -p codesigning)"
-SIGN_ID="${ROAR_SIGN_IDENTITY:-$(awk -F'"' -v t="($TEAM_ID)" '/Developer ID Application/ && index($2, t) {print $2; exit}' <<<"$IDS")}"
-SIGN_ID="${SIGN_ID:-$(awk -F'"' '/Apple Development/{print $2; exit}' <<<"$IDS")}"
-# Sign by hash: the same certificate in two keychains makes its name ambiguous to codesign.
-SIGN_HASH="$(grep -F "\"$SIGN_ID\"" <<<"$IDS" | awk '{print $2; exit}' || true)"  # no match for ad-hoc "-"
-SIGN_HASH="${SIGN_HASH:-$SIGN_ID}"
-rm -f "$BUILD/src/Release/Roar.app/Contents/embedded.provisionprofile"  # only the team's Developer ID build embeds it
-if [[ "$SIGN_ID" == "Developer ID Application"* || "${ROAR_HARDENED:-}" == 1 ]]; then
-  # --deep skips loose dylibs in CEF's Libraries folder (SwiftShader, Vulkan, the sandbox); notarization rejects them unsigned.
-  find "$BUILD/src/Release/Roar.app/Contents/Frameworks" -path '*/Libraries/*.dylib' -type f -print0 |
-    xargs -0 codesign --force --options runtime --timestamp --sign "$SIGN_HASH"
-  # Nested code first, each with Roar.entitlements: the CEF framework, the helper apps, Sparkle and the
-  # executables in Resources (--deep skips Resources; roar-mcp (bun) needs the JIT entitlements too).
-  # None of it may claim the app's application-identifier or keychain group below: a nested executable
-  # claiming them without a profile of its own is killed at launch.
-  for t in "$RES/roar-mcp" "$RES/roar-dictate" "$BUILD/src/Release/Roar.app/Contents/Frameworks"/*; do
-    codesign --force --deep --options runtime --timestamp --entitlements "$ROOT/resources/Roar.entitlements" \
-      --sign "$SIGN_HASH" "$t"
-  done
-  # Then the app itself, without --deep. With the team's Developer ID it also gets the keychain group Chromium's
-  # Touch ID passkeys use (scripts/cef-patches/chromium/roar_webauthn_keychain_group.patch; change both
-  # together), which macOS allows a Developer ID app only with an embedded provisioning profile that grants it.
-  # resources/Roar.provisionprofile: "Roar Developer ID" (MAC_APP_DIRECT, App Store Connect id 98Q5K8VRS2,
-  # bundle id com.roarbrowser.roar), made for HighAcre's Developer ID certificate K7724KX3H3, which expires
-  # 2027-12-29; renew both (and recommit the profile) before then. Its own ExpirationDate is 2044-11-24.
-  APP_ENT="$ROOT/resources/Roar.entitlements"
-  if [[ "$SIGN_ID" == "Developer ID Application:"*"($TEAM_ID)" ]]; then
-    PROFILE="$ROOT/resources/Roar.provisionprofile"
-    APP_ID="$TEAM_ID.com.roarbrowser.roar"
-    security cms -D -i "$PROFILE" 2>/dev/null | grep -qF "<string>$APP_ID</string>" ||
-      { echo "build.sh: $PROFILE does not grant $APP_ID" >&2; exit 1; }
-    cp "$PROFILE" "$BUILD/src/Release/Roar.app/Contents/embedded.provisionprofile"
-    APP_ENT="$BUILD/Roar-app.entitlements"
-    cp "$ROOT/resources/Roar.entitlements" "$APP_ENT"
-    /usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string $APP_ID" \
-      -c "Add :com.apple.developer.team-identifier string $TEAM_ID" \
-      -c "Add :keychain-access-groups array" -c "Add :keychain-access-groups:0 string $APP_ID.webauthn" "$APP_ENT"
-  fi
-  codesign --force --options runtime --timestamp --entitlements "$APP_ENT" --sign "$SIGN_HASH" "$BUILD/src/Release/Roar.app"
-else
-  codesign --force --sign "${SIGN_HASH:--}" "$RES/roar-mcp"  # --deep skips Resources
-  codesign --force --sign "${SIGN_HASH:--}" "$RES/roar-dictate"
-  codesign --force --deep --sign "${SIGN_HASH:--}" "$BUILD/src/Release/Roar.app"
-fi
+# Signing (identity, hardened runtime, entitlements, provisioning profile) is scripts/sign-app.sh, which the
+# release daemon also runs (a pinned copy) to sign releases.
+ROAR_SIGN_WORK="$BUILD" "$ROOT/scripts/sign-app.sh" "$BUILD/src/Release/Roar.app"
 APP="$BUILD/src/Release/Roar.app"
 # Notices gates on every build: the bundled notices must cover every binary and match the committed copy
 # (x64 has its own committed copy, THIRD_PARTY_NOTICES-x64.txt: its args.gn differs, e.g. target_cpu).
