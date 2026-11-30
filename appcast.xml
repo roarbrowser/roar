@@ -731,5 +731,14 @@ You only need the DMG. The other files are source code that Roar's open-source l
       <description><![CDATA[Password managers such as Bitwarden fill the tab you see: autofill and their keyboard shortcuts now reach the page in front, also when you start them from the sidebar.]]></description>
       <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.43.1/Roar-1.43.1.dmg" type="application/octet-stream" sparkle:edSignature="AX9+Ne848bbGyr2ziMbbYuGouC9MJmD30BQUaTNAmIew2oof003n5KZl/+BuEoZEf1gZDDh+fP4RXxXkfqlhDQ==" length="217309522"/>
     </item>
+    <item>
+      <title>1.43.2</title>
+      <pubDate>Mon, 30 Nov 2026 21:10:08 +0000</pubDate>
+      <sparkle:version>14302</sparkle:version>
+      <sparkle:shortVersionString>1.43.2</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Agents can no longer be fooled by page text: a page that puts line breaks in its text, labels or title can no longer fake the lines an agent reads in a page snapshot.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.43.2/Roar-1.43.2.dmg" type="application/octet-stream" sparkle:edSignature="1R3z5Y3Gfuxvaw3ygkhpwgR1cneOe3z27xu9NQMXcFbxucZV6+XqoM+G+noitCupZlv0Ibzrs4+IkmzKshd6BQ==" length="217309601"/>
+    </item>
   </channel>
 </rss>
