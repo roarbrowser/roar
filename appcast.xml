@@ -713,5 +713,14 @@ You only need the DMG. The other files are source code that Roar's open-source l
       <description><![CDATA[New spaces get their own color instead of the grey Default dot. Settings > Spaces now lists every space with its name, color, icon, agent access and Remove, in sidebar order; drag a row to reorder. Add space stays in Settings.]]></description>
       <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.42.0/Roar-1.42.0.dmg" type="application/octet-stream" sparkle:edSignature="ZieJelxPUnTwgwvdaCA8RcOJ0aF7+9+RG15eBzcqz8TkYPLC2P9dMOlDNs3hdBXO8mPfmm/7E1IFwHegQrqhDA==" length="200144854"/>
     </item>
+    <item>
+      <title>1.43.0</title>
+      <pubDate>Mon, 30 Nov 2026 01:36:34 +0000</pubDate>
+      <sparkle:version>14300</sparkle:version>
+      <sparkle:shortVersionString>1.43.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Picture in picture now works on pages that draw on a canvas instead of playing a video, such as remote screen viewers, games and maps: press ⇧⌘P and the canvas plays live in the picture in picture window.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.43.0/Roar-1.43.0.dmg" type="application/octet-stream" sparkle:edSignature="M4tPi3too+PG6Cdt0SKKdOPb2EPVFMaOLCGRMLp+7aK3VOknYUnhdGY5/zqoWHle0N7P5/DfmE1ERJJKGloaCQ==" length="200145878"/>
+    </item>
   </channel>
 </rss>
