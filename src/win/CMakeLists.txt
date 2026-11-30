@@ -28,7 +28,8 @@ target_link_libraries(${CEF_TARGET} libcef_lib libcef_dll_wrapper ${CEF_STANDARD
   ws2_32 iphlpapi bcrypt shlwapi shell32 ole32 user32 dwmapi)
 
 # WinSparkle (scripts/build.ps1 fetches it) and the version it compares against the appcast,
-# read from the Mac Info.plist so both platforms ship the same numbers.
+# read from the Mac Info.plist so both platforms ship the same numbers. The feed lives on the gh-pages
+# branch (windows.yml's appcast job writes it there; main only takes changes by PR).
 set(WINSPARKLE_DIR "${CMAKE_SOURCE_DIR}/third_party/winsparkle")
 if(PROJECT_ARCH STREQUAL "arm64")
   set(WINSPARKLE_BIN "${WINSPARKLE_DIR}/ARM64/Release")
@@ -44,7 +45,7 @@ string(REGEX MATCH "CFBundleShortVersionString</key><string>([^<]+)" _ "${_plist
 set(_short "${CMAKE_MATCH_1}")
 string(REGEX MATCH "CFBundleVersion</key><string>([^<]+)" _ "${_plist}")
 target_compile_definitions(${CEF_TARGET} PRIVATE ROAR_VERSION=L"${_short}" ROAR_BUILD=L"${CMAKE_MATCH_1}"
-  ROAR_APPCAST="https://raw.githubusercontent.com/roarbrowser/roar/main/appcast-windows-${ROAR_ARCH}.xml")
+  ROAR_APPCAST="https://raw.githubusercontent.com/roarbrowser/roar/gh-pages/appcast-windows-${ROAR_ARCH}.xml")
 set_target_properties(${CEF_TARGET} PROPERTIES OUTPUT_NAME "Roar")
 
 # CEF runtime next to the exe, then Roar's own resources (platform::ResourcePath is the exe dir).

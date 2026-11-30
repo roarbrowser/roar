@@ -65,7 +65,7 @@ SHA-1 from the CDN). That build has **no proprietary codecs and none of Roar's C
 | `SetSplitDivider` | NSView with resize cursor | thin child HWND with `IDC_SIZEWE/NS`, `SetCapture` | TODO (split view can't be resized by drag) |
 | `SetFloating` | titled, floating NSWindow | `WS_CAPTION` + `HWND_TOPMOST` | written |
 | `CopyText` | NSPasteboard | `CF_UNICODETEXT` clipboard | written |
-| `CheckForUpdates` | Sparkle | WinSparkle (reads the same appcast format) | done (`appcast-windows-x64.xml`, EdDSA-signed) |
+| `CheckForUpdates` | Sparkle | WinSparkle (reads the same appcast format) | done (`appcast-windows-x64.xml` on the `gh-pages` branch, EdDSA-signed) |
 | `UpdateChromium` | runs `update-cef.sh` + `deploy.sh` | message box; a `update-cef.ps1` would be needed | TODO |
 | `ChooseLookback` | NSAlert sheet with popup | popup menu of four ranges | written |
 | `ConfirmDownload` / `OpenInApp` | NSAlert sheets | `MessageBoxW`; `AssocQueryStringW(ASSOCF_IS_PROTOCOL)` finds the handler | written |
