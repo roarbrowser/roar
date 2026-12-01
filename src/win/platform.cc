@@ -468,7 +468,7 @@ void TrackHorizontalDrag(void* window, std::function<void(int x)> on_move) {
 // TODO(windows): a thin child HWND with IDC_SIZEWE/IDC_SIZENS that reports drags.
 void SetSplitDivider(void* window, int x, int y, int w, int h, bool stacked,
                      std::function<void(int sx, int sy)> on_drag, std::function<void()> reset,
-                     std::function<void(int step)> on_key) {}
+                     std::function<void(int step)> on_key, std::function<void()> on_drag_end) {}
 
 // shortcut: topmost also floats over other apps; owner-relative ordering if that bothers anyone.
 void KeepAbove(void* window) {

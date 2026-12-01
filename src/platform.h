@@ -92,11 +92,11 @@ bool IsLeftMouseDown();
 // released, calling on_move with the cursor's x in the window's coordinates.
 void TrackHorizontalDrag(void* window, std::function<void(int x)> on_move);
 // The split view's divider: a strip of the shell window (screen rect, top-left origin, like CefRect)
-// that shows a resize cursor and reports drags in screen coordinates. reset fires on a double-click.
-// An empty rect hides it.
+// that shows a resize cursor and reports drags in screen coordinates. reset fires on a double-click;
+// on_drag_end when the mouse goes up after a drag. An empty rect hides it.
 void SetSplitDivider(void* window, int x, int y, int w, int h, bool stacked,
                      std::function<void(int sx, int sy)> on_drag, std::function<void()> reset,
-                     std::function<void(int step)> on_key);
+                     std::function<void(int step)> on_key, std::function<void()> on_drag_end);
 // ‹ › buttons pinned to |window|'s top-left corner (a split pane); press(forward) on a click.
 // A native child panel: CEF overlay views on Chrome-style windows stopped every mouse click.
 void SetPaneNav(void* window, bool show, std::function<void(bool forward)> press);

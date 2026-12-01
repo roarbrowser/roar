@@ -1190,6 +1190,7 @@ void TrackHorizontalDrag(void* window, std::function<void(int x)> on_move) {
 @property(nonatomic, copy) void (^onDrag)(NSPoint screen);
 @property(nonatomic, copy) void (^onReset)(void);
 @property(nonatomic, copy) void (^onKey)(int step);
+@property(nonatomic, copy) void (^onDragEnd)(void);
 @end
 
 @implementation RoarDivider {
@@ -1231,7 +1232,11 @@ void TrackHorizontalDrag(void* window, std::function<void(int x)> on_move) {
                                                    handler:^NSEvent*(NSEvent* ev) {
     RoarDivider* d = me;
     if (d && d.onDrag) d.onDrag(NSEvent.mouseLocation);
-    if (d && ev.type == NSEventTypeLeftMouseUp) { [NSEvent removeMonitor:d->_monitor]; d->_monitor = nil; }
+    if (d && ev.type == NSEventTypeLeftMouseUp) {
+      [NSEvent removeMonitor:d->_monitor];
+      d->_monitor = nil;
+      if (d.onDragEnd) d.onDragEnd();
+    }
     return ev;
   }];
 }
@@ -1248,7 +1253,7 @@ namespace roar::platform {
 
 void SetSplitDivider(void* window, int x, int y, int w, int h, bool stacked,
                      std::function<void(int sx, int sy)> on_drag, std::function<void()> reset,
-                     std::function<void(int step)> on_key) {
+                     std::function<void(int step)> on_key, std::function<void()> on_drag_end) {
   NSWindow* win = Win(window);
   if (!win) return;
   // Its own child panel: the shell's content view (Chromium's BridgedContentView) answers
@@ -1281,6 +1286,7 @@ void SetSplitDivider(void* window, int x, int y, int w, int h, bool stacked,
   divider.onDrag = ^(NSPoint p) { on_drag(static_cast<int>(p.x), static_cast<int>(top - p.y)); };
   divider.onReset = ^{ reset(); };
   divider.onKey = ^(int step) { on_key(step); };
+  divider.onDragEnd = ^{ if (on_drag_end) on_drag_end(); };
   AttachChild(window, (__bridge void*)panel);  // Above the tab windows, which SyncWindows just re-added.
   [panel invalidateCursorRectsForView:divider];
   divider.needsDisplay = YES;

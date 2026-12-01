@@ -2303,7 +2303,7 @@ void Controller::Unsplit(int id) {
 void Controller::SyncDivider() {
   if (!win_->shell) return;
   auto v = VisibleIds();
-  if (v.size() < 2) return platform::SetSplitDivider(win_->shell->GetWindowHandle(), 0, 0, 0, 0, false, nullptr, nullptr, nullptr);
+  if (v.size() < 2) return platform::SetSplitDivider(win_->shell->GetWindowHandle(), 0, 0, 0, 0, false, nullptr, nullptr, nullptr, nullptr);
   CefRect a = RectFor(v[0]), r = ContentRect();
   bool stacked = SplitOf(v[0])->stacked;
   CefRect gap = stacked ? CefRect(r.x, a.y + a.height, r.width, kGutter) : CefRect(a.x + a.width, r.y, kGutter, r.height);
@@ -2315,7 +2315,8 @@ void Controller::SyncDivider() {
         SetSplitRatio(p->stacked ? double(sy - c.y) / std::max(1, c.height) : double(sx - c.x) / std::max(1, c.width));
       },
       [this] { SetSplitRatio(0.5); },
-      [this](int step) { if (SplitPair* p = SplitOf(win_->active_id)) SetSplitRatio(p->ratio + step * 0.02); });
+      [this](int step) { if (SplitPair* p = SplitOf(win_->active_id)) SetSplitRatio(p->ratio + step * 0.02); },
+      [this] { SyncWindows(); });  // Drags only resize (LayoutSplit); one full sync settles the end.
 }
 
 // Resizes and moves the pair on screen without re-attaching its windows: AttachChild's re-add on every
