@@ -311,6 +311,7 @@ function sizePane() {
 addEventListener('resize', () => { clearTimeout(sizeTimer); sizeTimer = setTimeout(sizePane, 300); });
 
 // tmux's SGR colors (capture-pane -e) as spans, so the mirror reads like the real terminal.
+// OSC strings end with BEL or ST (ESC \); Claude Code's OSC 8 links come through tmux with ST. Only their text stays.
 const ANSI16 = ['#2e2a27', '#e5484d', '#46a758', '#ffc53d', '#3b8cff', '#c56ad6', '#12a5a4', '#d8d0c6', '#8a8079', '#ff6b6b', '#6fd36f', '#ffe08a', '#7ab4ff', '#e09cf0', '#5fd8d6', '#ffffff'];
 const ansi256 = (n) => {
   if (n < 16) return ANSI16[n];
@@ -320,7 +321,7 @@ const ansi256 = (n) => {
 };
 function ansiHtml(raw) {
   let st = {}, out = '';
-  const parts = raw.replace(/\x1b\[[\d;?]*[A-Za-ln-z]|\x1b[()][\w]|\x1b\][^\x07]*\x07/g, '').split(/\x1b\[([\d;]*)m/);
+  const parts = raw.replace(/\x1b\[[\d;?]*[A-Za-ln-z]|\x1b[()][\w]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '').split(/\x1b\[([\d;]*)m/);
   for (let i = 0; i < parts.length; i++) {
     if (i % 2) {
       const c = parts[i] === '' ? [0] : parts[i].split(';').map(Number);
