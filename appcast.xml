@@ -758,5 +758,14 @@ You only need the DMG. The other files are source code that Roar's open-source l
       <description><![CDATA[Done cards in the sidebar clear after their time even when Roar is not in front. Hover still pauses them.]]></description>
       <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.43.4/Roar-1.43.4.dmg" type="application/octet-stream" sparkle:edSignature="hfDiHcxiGr4Wxx+YAn78pZF+J6N0YxspjRnlfj6nR5F1i6mGiWLIPs7exZ3+90HQmSSkcR4bH5rOdP/lo9mHBg==" length="217310410"/>
     </item>
+    <item>
+      <title>1.43.5</title>
+      <pubDate>Tue, 01 Dec 2026 00:46:34 +0000</pubDate>
+      <sparkle:version>14305</sparkle:version>
+      <sparkle:shortVersionString>1.43.5</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Fixes a crash after a few hours of use with an agent view open: Roar leaked file handles until it could not start a new tab or reload.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.43.5/Roar-1.43.5.dmg" type="application/octet-stream" sparkle:edSignature="xAt3rLwnUgcEbm173EaMT80sBhJJ7T4iElFRUT4Y1+stfJtYu/Iq5nU5rA6Xg2wqPPRXC9SDxhXUgbDYM2dGCg==" length="217310340"/>
+    </item>
   </channel>
 </rss>
