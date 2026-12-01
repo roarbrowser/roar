@@ -100,34 +100,30 @@ try {
   check(/dismissed/.test(dr.result?.content?.[0]?.text || ''), 'Dismiss answers the waiting ask with dismissed');
   check(!mine(await cards(), A).some((a) => a.ask), 'and removes its card');
 
-  // 6. Done cards: no wall-clock expiry; they clear after time on screen while Roar is focused, and a newer card replaces them.
+  // 6. Done cards: no wall-clock expiry; they clear after time on screen, Roar in front or not, and a newer card replaces them.
   await A.call('notify_user', { title: 'A done', level: 'done' }).done;
   let dn = mine(await cards(), A).find((a) => a.title === 'A done');
   check(dn?.autoDone && !dn.until, 'a done card waits for screen time, not a timer: ' + JSON.stringify(dn));
   await evalIn('settings.html', `document.getElementById('cards-refresh').click()`);
   await sleep(500);
   const why = await evalIn('settings.html', `document.getElementById('agent-cards').textContent`);
-  check(/A done.*45 s on screen/.test(why), 'Settings says why the done card is up: ' + why);
-  await evalIn('sidebar.html', `window.doneSecs = 2; window.appActiveTest = false; 1`);
-  await sleep(3500);
-  check(mine(await cards(), A).some((a) => a.title === 'A done'), 'it stays while Roar is not focused');
-  // Roar active while a page tab, not the sidebar, holds keyboard focus (the usual case; 0.37.10 never cleared it).
-  await evalIn('sidebar.html', `window.appActiveTest = true; document.hasFocus = () => false; 1`);
-  check(await until(async () => !mine(await cards(), A).some((a) => a.title === 'A done'), 5000), 'and clears after 2 s on screen once Roar is active, even with a page focused');
+  check(/A done.*45 s in the sidebar/.test(why), 'Settings says why the done card is up: ' + why);
+  // Headless Roar is not the active app: the card still clears after its time on screen (Kes, 2026-11-30).
+  await evalIn('sidebar.html', `window.doneSecs = 2; document.hasFocus = () => false; 1`);
+  const away = await evalIn('sidebar.html', `state.appActive`);
+  check(await until(async () => !mine(await cards(), A).some((a) => a.title === 'A done'), 6000), `it clears after 2 s on screen without Roar in front (appActive ${away})`);
   check(await evalIn('sidebar.html', `typeof state.appActive`) === 'boolean', 'state carries appActive');
-  await evalIn('sidebar.html', `window.appActiveTest = false; 1`);
   await A.call('notify_user', { title: 'A done again', level: 'done' }).done;
   await A.call('notify_user', { title: 'A later', level: 'info' }).done;
   all = mine(await cards(), A);
   check(!all.some((a) => a.title === 'A done again') && all.some((a) => a.title === 'A later'), 'a newer card from the same connection replaces its done card');
 
-  // 6b. Hard cap: with no test override (headless Roar is never the active app, so the real appActive is false), a done card still goes.
+  // 6b. Hard cap: a done card whose screen time is far off still goes at the cap.
+  await evalIn('sidebar.html', `window.doneSecs = 3600; 1`);
   await B.call('notify_user', { title: 'B done', level: 'done' }).done;
-  // macOS can make a headless Roar the active app (nothing else frontmost); the cap below holds either way.
-  const inactive = await evalIn('sidebar.html', `state.appActive === false && window.appActiveTest === false`);
-  if (inactive) check(mine(await cards(), B).some((a) => a.title === 'B done'), 'a done card stays while Roar is inactive');
-  else console.log('skip the real appActive path: macOS made headless Roar the active app');
-  check(await until(async () => !mine(await cards(), B).some((a) => a.title === 'B done'), 15000), 'and still clears at the hard cap whatever the focus state');
+  check(mine(await cards(), B).some((a) => a.title === 'B done'), 'a done card with screen time left stays');
+  check(await until(async () => !mine(await cards(), B).some((a) => a.title === 'B done'), 15000), 'and still clears at the hard cap');
+  await evalIn('sidebar.html', `window.doneSecs = 2; 1`);
   // 6c. Reply on an ask card: Send button beside the choices; once answered, the card leaves the sidebar.
   const rq = B.call('ask_user', { question: 'Allow it?', choices: ['Done'] });
   let rc;

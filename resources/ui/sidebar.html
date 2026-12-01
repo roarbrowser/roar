@@ -2018,20 +2018,23 @@ document.addEventListener('click', (e) => {
   if (r.dataset.cltab) return ask({ cmd: 'tab.activate', id: +r.dataset.cltab });
   return ask({ cmd: 'open', text: 'roar://ui/claude.html?id=' + encodeURIComponent(r.dataset.clid), newTab: true });
 }, true);
-// Done cards go once you have seen them: autoSecs (Settings > Notifications) on screen while Roar is focused
-// (hover or an open reply pauses), so one that lands while you are away waits for you. Also when you open that agent's session.
+// Done cards go after autoSecs (Settings > Notifications) shown in the sidebar, whether or not Roar is in front (Kes,
+// 2026-11-30: the time to show must not need the foreground). Hover or an open reply pauses. Also when you open that
+// agent's session. Time is wall clock: a sidebar behind other apps may have its timers slowed to once a minute.
 window.doneSecs = 0;  // window: tests shorten it; 0 uses each card's autoSecs
-const doneSeen = new WeakMap();
+const doneSeen = new WeakMap();  // card element -> ms shown
+let doneTick = Date.now();
 const dropDone = (sid) => { for (const a of state?.alerts || []) if (a.autoDone && a.session === sid) ask({ cmd: 'agent.answer', id: a.id, choice: '' }); };
 setInterval(() => {
-  // Roar active, not this document focused: the sidebar is its own browser, so a page tab holds focus most of the time.
-  if (!(window.appActiveTest ?? state?.appActive) || document.hidden) return;  // appActiveTest: headless tests can't activate Roar
+  // A gap past a minute (the Mac slept) counts as one minute.
+  const now = Date.now(), dt = Math.min(Math.max(now - doneTick, 0), 65000);
+  doneTick = now;
   for (const el of document.querySelectorAll('#alerts .alert.auto-done')) {
     if (!el.offsetParent || el.matches(':hover') || el.querySelector('.alert-reply')) continue;
-    const n = (doneSeen.get(el) || 0) + 1;
-    doneSeen.set(el, n);
+    const ms = (doneSeen.get(el) || 0) + dt;
+    doneSeen.set(el, ms);
     const secs = window.doneSecs || (state?.alerts || []).find((a) => a.id === +el.dataset.alert)?.autoSecs || 45;
-    if (n >= secs) ask({ cmd: 'agent.answer', id: +el.dataset.alert, choice: '' });
+    if (ms >= secs * 1000) ask({ cmd: 'agent.answer', id: +el.dataset.alert, choice: '' });
   }
 }, 1000);
 $('gm-refresh').onclick = $('ol-refresh').onclick = () => ask({ cmd: 'run', id: 'gmail' });

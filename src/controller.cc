@@ -1398,7 +1398,7 @@ void Controller::PollDriven() {
   for (int id : stale) ResolveAlert(id, "");
   for (auto& b : std::exchange(strays_held_, {}))
     if (b->IsValid()) AdoptStray(b, b->GetMainFrame()->GetURL());
-  // The sidebar counts done cards' screen time only while Roar is the active app (state.appActive).
+  // state.appActive follows the active app (done cards no longer wait for it; it stays for the sidebar's other uses).
   static bool was_active = false;
   if (platform::AppActive() != was_active) was_active = !was_active, PushSidebar();
   CefPostDelayedTask(TID_UI, base::BindOnce([] { Controller::Get()->PollDriven(); }), 1000);
@@ -3282,7 +3282,7 @@ void Controller::TimeAlert(AgentAlert& a, const NotifyPref& p) {
   CardTiming t = NotifyTiming(p, a.level, ttl ? atoi(ttl) : 0);
   a.auto_done = t.screen;
   a.auto_secs = t.screen ? t.secs : 0;
-  if (t.screen) CapDoneCard(a.id);  // Screen time can stall while Roar is unfocused: a hard wall-clock cap.
+  if (t.screen) CapDoneCard(a.id);  // Screen time stalls while hovered or with the sidebar hidden: a hard wall-clock cap.
   if (t.screen || !t.secs) return;
   a.until = a.time + t.secs;
   CefPostDelayedTask(TID_UI, base::BindOnce([](int id) { Controller::Get()->ResolveAlert(id, ""); }, a.id), t.secs * 1000);
