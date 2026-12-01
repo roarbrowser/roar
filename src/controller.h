@@ -555,11 +555,13 @@ class Controller {
   // Split view pairs: each pair of tabs shows side by side whenever either is active.
   struct SplitPair { int a = 0, b = 0; bool stacked = false; double ratio = 0.5; };
   std::vector<SplitPair> splits_;
+  int pane_attaches_ = 0;  // ShowTabWindow re-attaches of an existing tab window (state: paneAttaches).
   SplitPair* SplitOf(int id);
   void SetSplitRatio(double ratio);
   bool Pair(int a, int b, bool stacked);  // Takes both tabs out of any other pair first.
   void Unsplit(int id);  // Separates the pair holding |id|; 0 = the pair on screen.
   void SyncDivider();
+  void LayoutSplit();  // A ratio change: moves the two panes, never re-attaches them.
   void SyncPaneNav(Tab* tab);
   void AskDefaultBrowser();
   void TimeAlert(AgentAlert& a, const NotifyPref& p);  // Sets how |a| clears itself (NotifyTiming).

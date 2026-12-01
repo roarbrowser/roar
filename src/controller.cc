@@ -2318,12 +2318,26 @@ void Controller::SyncDivider() {
       [this](int step) { if (SplitPair* p = SplitOf(win_->active_id)) SetSplitRatio(p->ratio + step * 0.02); });
 }
 
+// Resizes and moves the pair on screen without re-attaching its windows: AttachChild's re-add on every
+// divider step churned the windows that host the video layer. SyncWindows still settles a drag's end.
+void Controller::LayoutSplit() {
+  auto v = VisibleIds();
+  if (v.size() < 2) return SyncWindows();
+  for (int id : v) {
+    Tab* t = FindTab(id);
+    if (!t || !t->window || t->floating) continue;  // A window still being built gets RectFor once created.
+    t->window->SetBounds(RectFor(id));
+    SyncPaneNav(t);
+  }
+  SyncDivider();
+}
+
 // The on-screen pair's first-pane share, kept on the pair so it survives switching away and back.
 void Controller::SetSplitRatio(double ratio) {
   SplitPair* p = SplitOf(win_->active_id);
   if (!p) return;
   p->ratio = std::clamp(ratio, kMinPane, 1 - kMinPane);
-  SyncWindows();
+  LayoutSplit();
 }
 
 CefRefPtr<CefRequestContext> Controller::ContextFor(int space) {
@@ -2485,6 +2499,7 @@ void Controller::ShowTabWindow(Tab* tab) {
     return;
   }
   tab->window->SetBounds(RectFor(tab->id));
+  ++pane_attaches_;
   platform::AttachChild(win_->shell->GetWindowHandle(), tab->window->GetWindowHandle());
 }
 
@@ -5293,6 +5308,7 @@ std::string Controller::StateJson() {
   root->SetInt("fullScreen", FullScreenStage());
   root->SetBool("split", VisibleIds().size() == 2);
   if (SplitPair* p = SplitOf(win_->active_id)) root->SetDouble("splitRatio", p->ratio);
+  root->SetInt("paneAttaches", pane_attaches_);
   root->SetBool("appActive", platform::AppActive());
   auto archive = CefListValue::Create();
   size_t archived = 0, archive_count = 0;

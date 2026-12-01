@@ -61,6 +61,14 @@ try {
   check((await state()).splitRatio === 0.2, 'ratio clamps to the 20% minimum');
   await sidebar(`ask({cmd:'split.ratio',ratio:0.97})`);
   check(Math.abs((await state()).splitRatio - 0.8) < 1e-9, 'ratio clamps to the 80% maximum');
+  // Moving the divider only resizes the panes: it never re-attaches the pane windows (they host the video layer).
+  {
+    const before = (await state()).paneAttaches;
+    for (let i = 0; i <= 20; i++) await sidebar(`ask({cmd:'split.ratio',ratio:${0.5 + i * 0.01}})`);
+    const s2 = await state();
+    check(typeof before === 'number' && s2.paneAttaches === before, `ratio steps keep panes attached (${before} -> ${s2.paneAttaches})`);
+    check(Math.abs(s2.splitRatio - 0.7) < 1e-9, `ratio steps land on 0.7 (${s2.splitRatio})`);
+  }
   await sidebar(`ask({cmd:'split.ratio',ratio:0.65})`);
   await sidebar(`ask({cmd:'run',id:'open:${site}/three'})`);
   await sleep(1000);
@@ -88,6 +96,25 @@ try {
   await sidebar(`ask({cmd:'tab.mute',id:${b.id}})`);
   st = await state();
   check(tabOf(st, '/two').muted && !tabOf(st, '/one').muted, 'per-tab mute mutes only that pane');
+
+  // A ratio sent the moment a pair splits, before its panes have settled, still lays both panes out.
+  for (const p of ['/four', '/five']) await sidebar(`ask({cmd:'run',id:'open:${site}${p}'})`);
+  await sleep(300);
+  st = await state();
+  const c = tabOf(st, '/four'), d = tabOf(st, '/five');
+  await sidebar(`ask({cmd:'tab.split',id:${d.id},with:${c.id},stacked:false})`);
+  await sidebar(`ask({cmd:'split.ratio',ratio:0.3})`);
+  await sleep(1500);
+  st = await state();
+  check(st.split && Math.abs(st.splitRatio - 0.3) < 1e-9, `ratio before pane window exists: pair at 0.3 (${st.split}, ${st.splitRatio})`);
+  const wide = async (p) => evaluate((await list()).find((x) => x.url === site + p), 'innerWidth');
+  const [wl, wr] = [await wide('/four'), await wide('/five')];
+  check(wl > 0 && wl < wr && Math.abs(wl / (wl + wr) - 0.3) < 0.03, `ratio before pane window exists: left pane narrower (${wl}, ${wr})`);
+
+  // Unsplitting, then a ratio: nothing to lay out, no split on screen.
+  await sidebar(`ask({cmd:'tab.unsplit',id:${d.id}})`);
+  await sidebar(`ask({cmd:'split.ratio',ratio:0.4})`);
+  check(!(await state()).split, 'unsplit then ratio: no split on screen');
 } catch (e) {
   check(false, String(e.stack || e));
 } finally {
