@@ -767,5 +767,14 @@ You only need the DMG. The other files are source code that Roar's open-source l
       <description><![CDATA[Fixes a crash after a few hours of use with an agent view open: Roar leaked file handles until it could not start a new tab or reload.]]></description>
       <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.43.5/Roar-1.43.5.dmg" type="application/octet-stream" sparkle:edSignature="xAt3rLwnUgcEbm173EaMT80sBhJJ7T4iElFRUT4Y1+stfJtYu/Iq5nU5rA6Xg2wqPPRXC9SDxhXUgbDYM2dGCg==" length="217310340"/>
     </item>
+    <item>
+      <title>1.43.6</title>
+      <pubDate>Tue, 01 Dec 2026 11:15:19 +0000</pubDate>
+      <sparkle:version>14306</sparkle:version>
+      <sparkle:shortVersionString>1.43.6</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Split view: moving the divider only resizes the panes, so videos stay sharp and in place]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.43.6/Roar-1.43.6.dmg" type="application/octet-stream" sparkle:edSignature="7l7AUmjLUx4dqnDYUzKDwHwW63OkbU2XMrWP7tWYQRJzLpyFQJj0UstSrqVUZNJ3hpB3Ed9XAIDW5v6VSWN2DQ==" length="217311670"/>
+    </item>
   </channel>
 </rss>
