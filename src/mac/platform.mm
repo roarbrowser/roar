@@ -1225,6 +1225,8 @@ void TrackHorizontalDrag(void* window, std::function<void(int x)> on_move) {
 - (void)mouseDown:(NSEvent*)e {
   [self.window makeKeyWindow];
   [self.window makeFirstResponder:self];
+  // A mouse-up swallowed elsewhere leaves the last monitor running; it would fire onDragEnd on every click.
+  if (_monitor) { [NSEvent removeMonitor:_monitor]; _monitor = nil; }
   if (e.clickCount == 2) { if (self.onReset) self.onReset(); return; }
   // A local monitor keeps tracking while the pointer is over the tab windows.
   RoarDivider* me = self;  // The one divider lives for the whole run.

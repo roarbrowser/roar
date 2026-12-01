@@ -2306,6 +2306,7 @@ void Controller::SyncDivider() {
   if (v.size() < 2) return platform::SetSplitDivider(win_->shell->GetWindowHandle(), 0, 0, 0, 0, false, nullptr, nullptr, nullptr, nullptr);
   CefRect a = RectFor(v[0]), r = ContentRect();
   bool stacked = SplitOf(v[0])->stacked;
+  int wid = win_->id;
   CefRect gap = stacked ? CefRect(r.x, a.y + a.height, r.width, kGutter) : CefRect(a.x + a.width, r.y, kGutter, r.height);
   platform::SetSplitDivider(win_->shell->GetWindowHandle(), gap.x, gap.y, gap.width, gap.height, stacked,
       [this](int sx, int sy) {
@@ -2316,7 +2317,14 @@ void Controller::SyncDivider() {
       },
       [this] { SetSplitRatio(0.5); },
       [this](int step) { if (SplitPair* p = SplitOf(win_->active_id)) SetSplitRatio(p->ratio + step * 0.02); },
-      [this] { SyncWindows(); });  // Drags only resize (LayoutSplit); one full sync settles the end.
+      [this, wid] {
+        // Drags only resize (LayoutSplit); one full sync settles the end, for the divider's own window
+        // (another window may be focused) and only while it still shows a split.
+        Win* w = FindWin(wid);
+        if (!w) return;
+        WinScope scope(this, w);
+        if (SplitOf(win_->active_id)) SyncWindows();
+      });
 }
 
 // Resizes and moves the pair on screen without re-attaching its windows: AttachChild's re-add on every
