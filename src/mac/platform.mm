@@ -417,26 +417,42 @@ NSString* GhPath() {
   return nil;
 }
 
-// Runs |tool| with |args| and returns stdout, stderr text and the exit status.
+// Runs |tool| with |args| and returns stdout, stderr text (autoreleased) and the exit status.
+// No ARC here: the task holds its pipes, so it is released and every pipe end closed before returning.
+// Before 1.43.5 each call leaked two pipe fds; RoarMcp runs about once a second while an agent's
+// view polls, so Roar hit Chromium's 8192-fd limit and the next renderer launch aborted (pipe failed).
 int RunTool(NSString* tool, NSArray<NSString*>* args, NSString** out, NSString** err) {
-  NSTask* task = [[NSTask alloc] init];
-  task.executableURL = [NSURL fileURLWithPath:tool];
-  task.arguments = args;
-  NSPipe* outPipe = [NSPipe pipe];
-  NSPipe* errPipe = [NSPipe pipe];
-  task.standardOutput = outPipe;
-  task.standardError = errPipe;
-  NSError* launchError = nil;
-  if (![task launchAndReturnError:&launchError]) {
-    *err = launchError.localizedDescription;
-    return -1;
+  NSString *o = nil, *e = nil;
+  int status = -1;
+  @autoreleasepool {
+    NSTask* task = [[NSTask alloc] init];
+    task.executableURL = [NSURL fileURLWithPath:tool];
+    task.arguments = args;
+    NSPipe* outPipe = [NSPipe pipe];
+    NSPipe* errPipe = [NSPipe pipe];
+    task.standardOutput = outPipe;
+    task.standardError = errPipe;
+    NSError* launchError = nil;
+    if ([task launchAndReturnError:&launchError]) {
+      NSData* outData = [outPipe.fileHandleForReading readDataToEndOfFile];
+      NSData* errData = [errPipe.fileHandleForReading readDataToEndOfFile];
+      [task waitUntilExit];
+      o = [[NSString alloc] initWithData:outData encoding:NSUTF8StringEncoding];
+      e = [[NSString alloc] initWithData:errData encoding:NSUTF8StringEncoding];
+      status = task.terminationStatus;
+    } else {
+      e = [launchError.localizedDescription copy];
+    }
+    // closeAndReturnError (unlike closeFile) never throws on an end the task already closed.
+    for (NSPipe* p in @[ outPipe, errPipe ]) {
+      [p.fileHandleForReading closeAndReturnError:nil];
+      [p.fileHandleForWriting closeAndReturnError:nil];
+    }
+    [task release];
   }
-  NSData* outData = [outPipe.fileHandleForReading readDataToEndOfFile];
-  NSData* errData = [errPipe.fileHandleForReading readDataToEndOfFile];
-  [task waitUntilExit];
-  *out = [[NSString alloc] initWithData:outData encoding:NSUTF8StringEncoding] ?: @"";
-  *err = [[NSString alloc] initWithData:errData encoding:NSUTF8StringEncoding] ?: @"";
-  return task.terminationStatus;
+  *out = o ? [o autorelease] : @"";
+  *err = e ? [e autorelease] : @"";
+  return status;
 }
 
 int RunGh(NSArray<NSString*>* args, NSString** out, NSString** err) { return RunTool(GhPath(), args, out, err); }
@@ -1799,9 +1815,12 @@ void RoarMcp(std::vector<std::string> args, std::function<void(const std::string
   for (const auto& s : args) [a addObject:NS(s)];
   NSString* exe = NS(ResourcePath("roar-mcp"));
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-    NSString *out = nil, *err = nil;
-    RunTool(exe, a, &out, &err);
-    std::string o = out ? std::string(out.UTF8String) : "";
+    std::string o;
+    @autoreleasepool {
+      NSString *out = nil, *err = nil;
+      RunTool(exe, a, &out, &err);
+      o = out ? std::string(out.UTF8String) : "";
+    }
     OnUi(base::BindOnce([](std::function<void(const std::string&)> cb, std::string o) { cb(o); }, done, o));
   });
 }
