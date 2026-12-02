@@ -1,3 +1,6 @@
+diff --git a/node_modules/chrome-devtools-mcp/.bun-tag-b93adfaeaeb47698 b/.bun-tag-b93adfaeaeb47698
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 diff --git a/build/src/McpPage.js b/build/src/McpPage.js
 index 3be93a33ad4afb206223290c96fd8749cd49a131..5967111343be9000602c68f4ee9d95438ce8dd92 100644
 --- a/build/src/McpPage.js
@@ -102,7 +105,7 @@ index 88ef0a358ed37cd5549bc37ecd47d177513c3786..9e5acd5b76dcb68450ed5d9ad73bf7e9
          const networkConditions = this.#page?.networkConditions;
          if (networkConditions) {
 diff --git a/build/src/ToolHandler.js b/build/src/ToolHandler.js
-index 84dbed65947c6d4755745911839c8697301f5f0c..52d34222a110eca888f69a57a4d33841eb9f696a 100644
+index 84dbed65947c6d4755745911839c8697301f5f0c..cbbdfde17f363aa1d74b9a57755f336c27c54c45 100644
 --- a/build/src/ToolHandler.js
 +++ b/build/src/ToolHandler.js
 @@ -3,6 +3,7 @@
@@ -121,7 +124,57 @@ index 84dbed65947c6d4755745911839c8697301f5f0c..52d34222a110eca888f69a57a4d33841
  function buildDisabledMessage(toolName, flag, categoryLabel) {
      const reason = categoryLabel
          ? `is in category ${categoryLabel} which`
-@@ -245,15 +247,22 @@ export class ToolHandler {
+@@ -165,6 +167,33 @@ async function validateToolFiles(tool, params, context) {
+         }
+     }
+ }
++// Roar: every call has a deadline. The tool mutex is held for the whole call, so one call that never returns (a page
++// whose renderer stopped answering CDP: wait_for on an APKPure page hung 12 min past its 30 s timeout, 2026-12-01)
++// blocked the agent's whole session. Past the deadline the call answers with an error and frees the mutex; the stuck
++// work is left to finish or fail on its own.
++const ROAR_LONG_TOOLS = /^(performance_|lighthouse_|take_heapsnapshot|take_memory_snapshot)/;
++export function roarDeadlineMs(name, params) {
++    if (ROAR_LONG_TOOLS.test(name)) {
++        return 10 * 60_000;
++    }
++    const asked = Number(params?.timeout);
++    return Math.max(90_000, (Number.isFinite(asked) && asked > 0 ? asked : 0) + 60_000);
++}
++export function roarWithDeadline(name, params, run, ms = roarDeadlineMs(name, params)) {
++    let timer;
++    const late = new Promise(resolve => {
++        timer = setTimeout(() => resolve({
++            content: [{
++                    type: 'text',
++                    text: `${name} got no answer within ${Math.round(ms / 1000)} s and was stopped. The page may be frozen or ` +
++                        'still loading: take a snapshot to check it, reload it, or use another page.',
++                }],
++            isError: true,
++        }), ms);
++        timer.unref?.();
++    });
++    return Promise.race([run(), late]).finally(() => clearTimeout(timer));
++}
+ export class ToolHandler {
+     tool;
+     serverArgs;
+@@ -174,6 +203,7 @@ export class ToolHandler {
+     registeredInputSchema;
+     disabled;
+     disabledReason;
++    roarDeadline = roarDeadlineMs; // Roar: tests shorten it
+     constructor(tool, serverArgs, getContext, toolMutex) {
+         this.tool = tool;
+         this.serverArgs = serverArgs;
+@@ -215,6 +245,7 @@ export class ToolHandler {
+                     isError: true,
+                 };
+             }
++            return await roarWithDeadline(this.tool.name, params, async () => {
+             const startTime = Date.now();
+             let success = false;
+             let devToolsData;
+@@ -245,15 +276,22 @@ export class ToolHandler {
                          if (this.tool.blockedByDialog) {
                              page.throwIfDialogOpen();
                          }
@@ -148,6 +201,14 @@ index 84dbed65947c6d4755745911839c8697301f5f0c..52d34222a110eca888f69a57a4d33841
                      }
                  }
                  catch (err) {
+@@ -309,6 +347,7 @@ export class ToolHandler {
+                     pageUrl,
+                 });
+             }
++            }, this.roarDeadline(this.tool.name, params));
+         }
+         catch (e_1) {
+             env_1.error = e_1;
 diff --git a/build/src/devtools/DevtoolsUtils.js b/build/src/devtools/DevtoolsUtils.js
 index 4ce7cbe2643e643e105b8ae102e7f346b2110301..7fe86bbbdf0303f355ca2184f810b39828fc33cc 100644
 --- a/build/src/devtools/DevtoolsUtils.js
@@ -860,7 +921,7 @@ index 733dc4e1909124f8962ca6f5d9a6e4a1acd759fa..169e64ee65205d83bdbca700ea2ecb84
          };
      }
  }
-diff --git a/build/src/utils/roarDomains.js b/build/src/utils/roarDomains.js
+diff --git a/node_modules/chrome-devtools-mcp/build/src/utils/roarDomains.js b/build/src/utils/roarDomains.js
 new file mode 100644
 index 0000000000000000000000000000000000000000..da0ad7fffdb7562a9a21cfcc2f5dd41bd49a1f54
 --- /dev/null
