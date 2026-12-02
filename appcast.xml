@@ -803,5 +803,14 @@ You only need the DMG. The other files are source code that Roar's open-source l
       <description><![CDATA[Agent browser calls can no longer freeze an agent session: every call now ends with an error once its deadline passes. Agents can also see sign-in forms inside frames marked role=none, such as the App Store Connect login, so vault sign-in reaches them.]]></description>
       <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.43.10/Roar-1.43.10.dmg" type="application/octet-stream" sparkle:edSignature="9jZfFAIfXNl/D1MrBlf9HAB7q5HlFtL6EpE0bsc9N7/r46baAMfY3Y4gWuZ2TKGhVbJOKkJtz8nYeS3pJS2UBw==" length="217309063"/>
     </item>
+    <item>
+      <title>1.43.11</title>
+      <pubDate>Wed, 02 Dec 2026 14:14:05 +0000</pubDate>
+      <sparkle:version>14311</sparkle:version>
+      <sparkle:shortVersionString>1.43.11</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Background tabs stop drawing while an agent is connected: agents now emulate focus only on the page they act on, which frees gigabytes of GPU memory and CPU with many tabs open.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.43.11/Roar-1.43.11.dmg" type="application/octet-stream" sparkle:edSignature="6EdY9N3cALMwDpfnqC7+oO95W1MYXkn56R9Dt7uFMQQt1HiX2t1fluL6UX2diZMKuMLaYVwY2WlIgiPrlWPOAg==" length="217309197"/>
+    </item>
   </channel>
 </rss>
