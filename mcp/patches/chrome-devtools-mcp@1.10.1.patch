@@ -1,8 +1,14 @@
+diff --git a/node_modules/chrome-devtools-mcp/.bun-tag-55c397e600d424e4 b/.bun-tag-55c397e600d424e4
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/node_modules/chrome-devtools-mcp/.bun-tag-a584b78de8b4508d b/.bun-tag-a584b78de8b4508d
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 diff --git a/node_modules/chrome-devtools-mcp/.bun-tag-b93adfaeaeb47698 b/.bun-tag-b93adfaeaeb47698
 new file mode 100644
 index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 diff --git a/build/src/McpPage.js b/build/src/McpPage.js
-index 3be93a33ad4afb206223290c96fd8749cd49a131..5967111343be9000602c68f4ee9d95438ce8dd92 100644
+index 3be93a33ad4afb206223290c96fd8749cd49a131..47d35b02fbaad8c0703b9b19e144e2fefb2da353 100644
 --- a/build/src/McpPage.js
 +++ b/build/src/McpPage.js
 @@ -3,6 +3,7 @@
@@ -31,7 +37,50 @@ index 3be93a33ad4afb206223290c96fd8749cd49a131..5967111343be9000602c68f4ee9d9543
          this.networkCollector = new NetworkCollector(page);
          this.consoleCollector = new ConsoleCollector(page, collect => {
              return {
-@@ -672,6 +677,10 @@ export class McpPage {
+@@ -176,12 +181,30 @@ export class McpPage {
+     async init() {
+         await Promise.allSettled([
+             this.#initDevToolsUniverseNoThrow(),
+-            this.#initFocusEmulationNoThrow(),
+         ]);
+     }
+-    async #initFocusEmulationNoThrow() {
+-        // We emulate a focused page for all pages to support multi-agent workflows.
+-        void this.pptrPage.emulateFocusedPage(true).catch(error => {
++    // Roar: focus emulation counts as capturing the page in Chromium, so a page with it on stays
++    // "visible" in a hidden tab: drawing every frame and holding its GPU tiles. Upstream turns it on
++    // for every page at attach, so one long-lived agent connection kept every tab in the browser
++    // drawing (gigabytes in the GPU process). Here it is on only while this connection acts on the
++    // page (ToolHandler) and for ROAR_MCP_FOCUS_IDLE_MS (2 min) after its last tool call there.
++    #roarFocusTimer;
++    #roarFocused = false;
++    async roarFocus() {
++        clearTimeout(this.#roarFocusTimer);
++        const idle = Number(process.env.ROAR_MCP_FOCUS_IDLE_MS) || 120000;
++        this.#roarFocusTimer = setTimeout(() => {
++            this.#roarFocused = false;
++            if (!this.pptrPage.isClosed()) {
++                void this.pptrPage.emulateFocusedPage(false).catch(() => { });
++            }
++        }, idle);
++        this.#roarFocusTimer.unref?.();
++        if (this.#roarFocused) {
++            return;
++        }
++        this.#roarFocused = true;
++        await this.pptrPage.emulateFocusedPage(true).catch(error => {
+             logger?.('Error turning on focused page emulation', error);
+         });
+     }
+@@ -409,6 +432,7 @@ export class McpPage {
+         return helper.waitForEventsAfterAction(action, options);
+     }
+     dispose() {
++        clearTimeout(this.#roarFocusTimer);
+         this.#commentBridge?.dispose();
+         this.#commentBridge = undefined;
+         this.pptrPage.off('dialog', this.#dialogHandler);
+@@ -672,6 +696,10 @@ export class McpPage {
          if (!targetElement) {
              throw new Error(`Element with uid "${uid}" is not an element node and has no parent element.`);
          }
@@ -105,7 +154,7 @@ index 88ef0a358ed37cd5549bc37ecd47d177513c3786..9e5acd5b76dcb68450ed5d9ad73bf7e9
          const networkConditions = this.#page?.networkConditions;
          if (networkConditions) {
 diff --git a/build/src/ToolHandler.js b/build/src/ToolHandler.js
-index 84dbed65947c6d4755745911839c8697301f5f0c..cbbdfde17f363aa1d74b9a57755f336c27c54c45 100644
+index 84dbed65947c6d4755745911839c8697301f5f0c..01f8e47bc1cf4ba34f9450a5eafb6a0ccc270036 100644
 --- a/build/src/ToolHandler.js
 +++ b/build/src/ToolHandler.js
 @@ -3,6 +3,7 @@
@@ -124,7 +173,31 @@ index 84dbed65947c6d4755745911839c8697301f5f0c..cbbdfde17f363aa1d74b9a57755f336c
  function buildDisabledMessage(toolName, flag, categoryLabel) {
      const reason = categoryLabel
          ? `is in category ${categoryLabel} which`
-@@ -165,6 +167,33 @@ async function validateToolFiles(tool, params, context) {
+@@ -94,6 +96,23 @@ function getToolStatusInfo(tool, serverArgs) {
+ function isPageScopedTool(tool) {
+     return 'pageScoped' in tool && tool.pageScoped === true;
+ }
++// Roar: the page a call acts on gets focus emulation (McpPage.roarFocus) whether or not it is a page
++// tool: evaluate_script, for one, is not, since it also reaches service workers.
++async function roarFocusFor(tool, params, context) {
++    if (tool.name === 'close_page' || params.serviceWorkerId) {
++        return;
++    }
++    let page;
++    try {
++        page = typeof params.pageId === 'number'
++            ? context.getPageById(params.pageId)
++            : tool.name === 'evaluate_script' ? context.getSelectedMcpPage() : undefined;
++    }
++    catch {
++        return;
++    }
++    await page?.roarFocus();
++}
+ function formatArgumentNames(names) {
+     return names.map(name => `"${name}"`).join(', ');
+ }
+@@ -165,6 +184,33 @@ async function validateToolFiles(tool, params, context) {
          }
      }
  }
@@ -158,7 +231,7 @@ index 84dbed65947c6d4755745911839c8697301f5f0c..cbbdfde17f363aa1d74b9a57755f336c
  export class ToolHandler {
      tool;
      serverArgs;
-@@ -174,6 +203,7 @@ export class ToolHandler {
+@@ -174,6 +220,7 @@ export class ToolHandler {
      registeredInputSchema;
      disabled;
      disabledReason;
@@ -166,7 +239,7 @@ index 84dbed65947c6d4755745911839c8697301f5f0c..cbbdfde17f363aa1d74b9a57755f336c
      constructor(tool, serverArgs, getContext, toolMutex) {
          this.tool = tool;
          this.serverArgs = serverArgs;
-@@ -215,6 +245,7 @@ export class ToolHandler {
+@@ -215,6 +262,7 @@ export class ToolHandler {
                      isError: true,
                  };
              }
@@ -174,7 +247,7 @@ index 84dbed65947c6d4755745911839c8697301f5f0c..cbbdfde17f363aa1d74b9a57755f336c
              const startTime = Date.now();
              let success = false;
              let devToolsData;
-@@ -245,15 +276,22 @@ export class ToolHandler {
+@@ -245,15 +293,24 @@ export class ToolHandler {
                          if (this.tool.blockedByDialog) {
                              page.throwIfDialogOpen();
                          }
@@ -186,6 +259,7 @@ index 84dbed65947c6d4755745911839c8697301f5f0c..cbbdfde17f363aa1d74b9a57755f336c
 +                            throw new Error(`This page is off limits: ${why}. Navigate it to an allowed page or close it.`);
 +                        }
 +                        page.roarGuarded = true;
++                        await page.roarFocus();
 +                        await roarWhileActing(() => this.tool.handler({
                              params,
                              page,
@@ -194,6 +268,7 @@ index 84dbed65947c6d4755745911839c8697301f5f0c..cbbdfde17f363aa1d74b9a57755f336c
                      }
                      else {
 -                        await this.tool.handler({
++                        await roarFocusFor(this.tool, params, context);
 +                        await roarWhileActing(() => this.tool.handler({
                              params,
 -                        }, response, context);
@@ -201,7 +276,7 @@ index 84dbed65947c6d4755745911839c8697301f5f0c..cbbdfde17f363aa1d74b9a57755f336c
                      }
                  }
                  catch (err) {
-@@ -309,6 +347,7 @@ export class ToolHandler {
+@@ -309,6 +366,7 @@ export class ToolHandler {
                      pageUrl,
                  });
              }
