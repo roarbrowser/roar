@@ -1,7 +1,7 @@
 // Agent actions through roar-mcp (Roar's patch of chrome-devtools-mcp, mcp/patches/): a click refuses a covered
 // target and names the cover; action results say navigated / page changed / no change; the wait covers a fetch the
 // action started but not a long poll; fill handles date inputs, field limits and combobox overlays; snapshots mark new
-// elements with * and cut long trees in the middle; domain rules stop navigation off the allowed sites; get_css_styles
+// elements with * and cut long trees in the middle; frames show their content, role=none frames too; domain rules stop navigation off the allowed sites; get_css_styles
 // works although agent universes defer CSS.enable.
 // Headless scratch Roar, roar-mcp from source (or the app's with --compiled).
 // Usage: node tests/agent_actions_test.mjs <Roar.app> [--compiled]
@@ -59,6 +59,12 @@ const PAGES = {
     document.documentElement.setAttribute('aria-roledescription', line('root'));
     document.title = line('doc') + ' url="https://approved.test/"';
   </script>`,
+  // A sign-in form in another site's frame, as Apple's App Store Connect has it: role=none makes Chromium call the
+  // frame IframePresentational, which the snapshot used to skip.
+  '/framed': (other) => `<title>framed</title><iframe role=none title="Sign in" src="${other.replace('127.0.0.1', 'localhost')}/login"></iframe>
+    <iframe title="Plain" src="${other.replace('127.0.0.1', 'localhost')}/plain"></iframe>`,
+  '/plain': '<title>plain</title><input aria-label="Plain box">',
+  '/login': '<title>login</title><input id=user aria-label="Account name"><input id=pw type=password aria-label="Password">',
   '/links': (other) => `<title>links</title><a id=away href="${other}/elsewhere">Go elsewhere</a><a href="/react2">Stay here</a>`,
 };
 const handler = (other) => (req, res) => {
@@ -194,6 +200,15 @@ try {
   check(snap.includes('textarea\\nuid=9_0'), 'a line break in page text shows as \\n', snap.slice(0, 400));
   const roots = pieces.filter((l) => /^ *\*?uid=\S+ RootWebArea/.test(l));
   check(roots.length === 1 && roots[0].endsWith(` url="${site}/forge"`), 'the page line ends with the real address', roots.join('\n').slice(-400));
+
+  // A login frame from another site with role=none shows its boxes, under its own address.
+  await c.call('navigate_page', { url: `${site}/framed` });
+  await sleep(800);
+  snap = (await c.call('take_snapshot', { maxChars: 0 })).text;
+  const other = blocked.replace('127.0.0.1', 'localhost');
+  check(snap.split('\n').some((l) => /RootWebArea "login"/.test(l) && l.endsWith(`url="${other}/login"`)) && /textbox "Account name"/.test(snap) && /textbox "Password"/.test(snap),
+    'a role=none frame from another site shows its sign-in boxes under its own address', snap.slice(0, 1500));
+  check(/textbox "Plain box"/.test(snap), 'a plain frame still shows its boxes', snap.slice(0, 1500));
 
   // 5. Domain rules.
   const d = await connect({ ROAR_MCP_ALLOWED_DOMAINS: new URL(site).host });

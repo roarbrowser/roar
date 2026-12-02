@@ -260,10 +260,20 @@ index b8e684b83b475038216ccd735c50970b7b2a55c4..8346e20322c78b174ca54934eb34a9ba
          }
          return attributes;
 diff --git a/build/src/third_party/index.js b/build/src/third_party/index.js
-index 063743d3719f071e046c3fe692ec68a5bb69a6be..f75502ffe281545997d3493362fed3b63b624229 100644
+index 063743d3719f071e046c3fe692ec68a5bb69a6be..9a5446c27f8223a5addc6df2817c4ec4cf7c30ad 100644
 --- a/build/src/third_party/index.js
 +++ b/build/src/third_party/index.js
-@@ -141569,6 +141569,8 @@ class CSSModel extends SDKModel {
+@@ -74545,7 +74545,8 @@ class Accessibility {
+         }
+         const defaultRoot = AXNode.createTree(this.#realm, nodes);
+         const populateIframes = async (root) => {
+-            if (root.payload.role?.value === 'Iframe') {
++            // Roar: an iframe with role="none" or "presentation" (Apple's sign-in frame) is IframePresentational and still holds a page.
++            if (root.payload.role?.value === 'Iframe' || root.payload.role?.value === 'IframePresentational') {
+                 const env_1 = { stack: [], error: void 0, hasError: false };
+                 try {
+                     if (!root.payload.backendDOMNodeId) {
+@@ -141569,6 +141570,8 @@ class CSSModel extends SDKModel {
      #isRuleUsageTrackingEnabled = false;
      #isTrackingRequestPending = false;
      #colorScheme;
@@ -272,7 +282,7 @@ index 063743d3719f071e046c3fe692ec68a5bb69a6be..f75502ffe281545997d3493362fed3b6
      constructor(target) {
          super(target);
          this.#domModel = target.model(DOMModel);
-@@ -141580,7 +141582,14 @@ class CSSModel extends SDKModel {
+@@ -141580,7 +141583,14 @@ class CSSModel extends SDKModel {
              this.#resourceTreeModel.addEventListener(Events$c.PrimaryPageChanged, this.onPrimaryPageChanged, this);
          }
          target.registerCSSDispatcher(new CSSDispatcher(this));
@@ -288,7 +298,7 @@ index 063743d3719f071e046c3fe692ec68a5bb69a6be..f75502ffe281545997d3493362fed3b6
              void this.enable();
          }
          const settings = this.target().targetManager().settings;
-@@ -141769,6 +141778,7 @@ class CSSModel extends SDKModel {
+@@ -141769,6 +141779,7 @@ class CSSModel extends SDKModel {
          return this.#isEnabled;
      }
      async enable() {
@@ -296,7 +306,7 @@ index 063743d3719f071e046c3fe692ec68a5bb69a6be..f75502ffe281545997d3493362fed3b6
          await this.agent.invoke_enable();
          this.#isEnabled = true;
          if (this.#isRuleUsageTrackingEnabled) {
-@@ -142271,6 +142281,9 @@ class CSSModel extends SDKModel {
+@@ -142271,6 +142282,9 @@ class CSSModel extends SDKModel {
          this.resetFontFaces();
      }
      async resumeModel() {
