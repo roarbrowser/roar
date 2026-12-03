@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="saashub-verification" content="z8j0jzoxxc7d" />
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Roar: your AI agent, in your real browser. Free for Mac</title>
-<meta name="description" content="Roar is a free, open-source browser for Mac. The AI agent you already use drives it like you do: already logged in, in tabs you can watch and take over.">
+<title>Roar: the Mac browser your coding agent shares with you</title>
+<meta name="description" content="Roar is a free, open-source Mac browser your coding agent shares with you. Claude Code, Codex or Cursor work in your logged-in tabs, in front of you, ask before they act, and stop when you click.">
 <link rel="canonical" href="https://roarbrowser.app/">
 <meta property="og:title" content="Roar: the open-source browser your AI agent can drive">
 <meta property="og:site_name" content="Roar">
@@ -13,19 +13,18 @@
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
 <meta property="og:image:alt" content="The Roar lion beside the tagline: the open-source browser your AI agent can drive.">
-<meta property="og:description" content="The open-source browser your AI agent can drive.">
+<meta property="og:description" content="A Mac browser your coding agent shares with you: your logged-in tabs, in front of you, and one click stops it.">
 <meta property="og:image" content="https://roarbrowser.app/media/roar-social.png">
 <meta property="og:url" content="https://roarbrowser.app/">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Roar: your AI agent, in your real browser">
-<meta name="twitter:description" content="A free, open-source browser for Mac. Your agent uses it like you do, already logged in, in tabs you can watch and take over.">
+<meta name="twitter:title" content="Roar: the Mac browser your coding agent shares with you">
+<meta name="twitter:description" content="Free and open source. Your coding agent works in your logged-in tabs, in front of you, asks before it acts, and stops when you click.">
 <meta name="twitter:image" content="https://roarbrowser.app/media/roar-social.png">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"SoftwareApplication","name":"Roar","url":"https://roarbrowser.app/","description":"A free, open-source Chromium browser with a built-in MCP server, so the AI agent you already use can drive it.","applicationCategory":"BrowserApplication","operatingSystem":"macOS","license":"https://opensource.org/licenses/MIT","downloadUrl":"https://github.com/roarbrowser/roar/releases/latest","codeRepository":"https://github.com/roarbrowser/roar","image":"https://roarbrowser.app/media/roar-social.png","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
 </script>
 <link rel="icon" href="media/lion.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="media/roar-avatar.png">
-<link rel="stylesheet" href="hero.css">
 <style>
 :root {
   --ground: #fff1e2; --panel: #fff9f0; --ink: #4a2e18; --ink-2: #7a5a40; --ink-3: #a5876c;
@@ -71,7 +70,7 @@ code, pre { font-family: var(--mono); font-size: 14px; }
 :root[data-theme=dark] .theme::before { content: "☀︎"; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) .theme::before { content: "☀︎"; } }
 
-/* Hero: the one bold move. A huge rounded headline beside a looping mock Roar window (hero.js). */
+/* Hero: the one bold move. A huge rounded headline beside a real, silent recording of an agent driving Roar. */
 .hero { display: grid; grid-template-columns: 1.1fr 1fr; gap: 48px; align-items: center; padding-top: 56px; padding-bottom: 72px; }
 .hero h1 { font-size: clamp(44px, 7vw, 88px); font-weight: 800; line-height: .95; }
 .hero .sub { font-size: 20px; color: var(--ink-2); margin: 24px 0 32px; }
@@ -79,11 +78,7 @@ code, pre { font-family: var(--mono); font-size: 14px; }
 .btn { display: inline-flex; align-items: center; min-height: 48px; padding: 0 22px; border-radius: 999px; font: 700 17px var(--round); text-decoration: none; }
 .btn.primary { background: var(--mane); color: #2b1606; }
 .arch { margin-top: 12px; font-size: 15px; color: var(--ink-2); }
-/* Windows' installer/portable choices, in a small menu so Mac visitors see them without clutter. */
-.os-menu { display: inline-block; position: relative; }
-.os-menu summary { cursor: pointer; color: var(--mane-ink); text-decoration: underline; list-style: none; }
-.os-menu summary::-webkit-details-marker { display: none; }
-.os-menu summary::after { content: " ▾"; }
+.arch strong { color: var(--ink); }
 .trust { margin: 14px 0 0; font: 600 16px var(--round); }
 .starter { display: flex; align-items: center; gap: 8px; margin-top: 14px; max-width: 520px; padding: 6px 6px 6px 14px; border-radius: 12px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--rule); font-size: 15px; }
 .starter span { color: var(--ink-2); flex: none; }
@@ -93,10 +88,10 @@ code, pre { font-family: var(--mono); font-size: 14px; }
 .stars:hover, .theme:hover { box-shadow: inset 0 0 0 2px var(--mane); }
 .stars:hover { color: var(--mane-ink); }
 .stars:focus-visible, .theme:focus-visible { outline: 3px solid var(--mane); outline-offset: 2px; }
+.hero .video video { object-fit: contain; background: #1c140d; }
+.hero figure { margin: 0; }
+.hero figcaption { margin-top: 10px; font-size: 14px; color: var(--ink-3); }
 .hero .video { box-shadow: 0 1px 2px rgba(74,46,24,.08), 0 24px 60px rgba(74,46,24,.18); }
-.os-menu div { position: absolute; z-index: 5; left: 0; top: calc(100% + 6px); min-width: 210px; padding: 6px; background: var(--panel); border-radius: 12px; box-shadow: 0 0 0 1px var(--rule), 0 12px 32px rgba(74,46,24,.18); }
-.os-menu a { display: block; padding: 8px 10px; border-radius: 8px; white-space: nowrap; }
-.os-menu a:hover, .os-menu a:focus-visible { background: var(--ground); }
 .btn.ghost { color: var(--ink); box-shadow: inset 0 0 0 2px var(--rule); }
 
 .tab { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; color: var(--ink-2); }
@@ -153,7 +148,9 @@ pre { background: var(--panel); border-radius: 12px; padding: 14px 16px; overflo
 table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 15px; }
 th, td { text-align: left; padding: 13px 14px; border-bottom: 1px solid var(--rule); vertical-align: top; }
 .tablewrap { overflow-x: auto; margin-top: 28px; }
-.cmp { min-width: 760px; }
+.cmp { min-width: 940px; }
+.cmp thead th:nth-child(2), .cmp td:nth-child(2) { background: var(--mane-soft); color: var(--ink); }
+.cmp thead th:nth-child(2) { font-size: 18px; color: var(--ink); border-radius: 12px 12px 0 0; }
 .cmp.short { min-width: 0; }
 .full summary { cursor: pointer; color: var(--mane-ink); font-weight: 600; margin-top: 18px; }
 .cmp thead th { text-wrap: balance; font: 700 15px/1.25 var(--round); color: var(--ink-2); border-bottom: 2px solid var(--ink); padding-bottom: 10px; vertical-align: bottom; }
@@ -282,17 +279,20 @@ try { const t = localStorage.getItem('theme'); if (t) document.documentElement.d
 <main>
 <div class="wrap hero">
   <div>
-    <h1>Your AI agent, in your real browser.</h1>
-    <p class="sub">Roar is a free, open-source browser for Mac. The AI agent you already use drives it like you do: already logged in, in tabs you can watch and take over.</p>
+    <h1>The browser your coding agent shares with you.</h1>
+    <p class="sub">Roar is a free, open-source browser for Mac. Claude Code, Codex or Cursor work in your logged-in tabs, in front of you. It asks before it acts, and stops when you click.</p>
     <div class="cta">
       <a class="btn primary" id="dl" href="https://github.com/roarbrowser/roar/releases/latest">Download for Mac</a>
       <a class="btn ghost" href="#agents">Connect your agent</a>
     </div>
-    <p class="arch">For Macs with Apple Silicon or Intel (Intel from 1.3). <a href="https://github.com/roarbrowser/roar/releases/latest">Other downloads</a></p>
-    <p class="trust">It can ask you before it acts. One click cuts it off.</p>
-    <p class="starter"><span>Try:</span><code id="starter">Open my inbox in Roar and summarize what's unread.</code><button type="button" id="copy">Copy</button></p>
+    <p class="arch" id="dl-note">For Apple Silicon Macs, macOS 13 or later. Signed and notarized. Intel Macs: <a href="https://github.com/roarbrowser/roar/releases/tag/v1.7.3">1.7.3</a> was the last Intel build. Windows: <a href="https://github.com/roarbrowser/roar/releases/latest">unsigned preview</a>.</p>
+    <p class="arch" id="dl-more"></p>
+    <p class="starter"><span>Try:</span><code id="starter">Open github.com/notifications in Roar and list what needs me.</code><button type="button" id="copy">Copy</button></p>
   </div>
-  <div class="video" id="hero-roar" role="img" aria-label="A small Roar window tours its features: spaces, pinned tabs and tab groups, split view, the command bar, reader mode and page to Markdown, agent sessions in the sidebar, then an agent opens a tab and asks before it acts"></div>
+  <figure>
+    <div class="video"><video id="hero-video" autoplay muted loop playsinline preload="auto" poster="media/roar-hero.jpg" aria-label="A real recording: an agent opens GitHub pages in a Roar tab group, reads the release page, asks a question in the sidebar, and is cut off by one click on the space's dot"><source src="media/roar-hero.webm" type="video/webm"><source src="media/roar-hero.mp4" type="video/mp4"></video></div>
+    <figcaption>A real recording in real time, not a mock: Roar driven through its built-in MCP server. A script sent the agent's calls; captions and zoom were added after.</figcaption>
+  </figure>
 </div>
 
 <section aria-labelledby="film-h">
@@ -327,7 +327,7 @@ try { const t = localStorage.getItem('theme'); if (t) document.documentElement.d
 <section aria-labelledby="install-h">
   <div class="wrap">
     <h2 id="install-h">Install</h2>
-    <p class="note">About five minutes, start to finish. Needs macOS 13 or later on Apple Silicon or Intel (Intel from 1.3); no Node.js.</p>
+    <p class="note">About five minutes, start to finish. Needs macOS 13 or later on Apple Silicon; no Node.js. Intel Macs can run <a href="https://github.com/roarbrowser/roar/releases/tag/v1.7.3">1.7.3</a>, the last Intel build, which gets no newer features. Windows (x64) is an unsigned preview.</p>
     <p class="note">Don't have an agent yet? Install <a href="https://claude.com/claude-code">Claude Code</a>, <a href="https://cursor.com">Cursor</a> or <a href="https://developers.openai.com/codex">Codex</a> first; any of them works.</p>
     <ol class="install">
       <li>
@@ -397,57 +397,30 @@ try { const t = localStorage.getItem('theme'); if (t) document.documentElement.d
 <section aria-labelledby="cmp-h">
   <div class="wrap">
     <h2 id="cmp-h">How Roar compares</h2>
-    <p>Many new AI browsers ship their own assistant and keep the source closed. Roar is the other answer: MIT licensed, no built-in assistant, and your own agent plugged in over MCP.</p>
+    <p>If you want an agent in your logged-in browser today, the usual choices are Claude in Chrome, or an MCP server attached to your own Chrome. Here is where Roar differs, from each project's own docs.</p>
     <div class="tablewrap">
-      <table class="cmp short">
-        <thead><tr><th scope="col">Browser</th><th scope="col">Open source</th><th scope="col">Your agent drives it</th></tr></thead>
+      <table class="cmp">
+        <thead><tr><th scope="col"></th><th scope="col">Roar</th><th scope="col">Claude in Chrome</th><th scope="col">chrome-devtools-mcp, attached to your Chrome</th><th scope="col">Playwright MCP, extension mode</th></tr></thead>
         <tbody>
-          <tr class="roar"><th scope="row">Roar</th><td>Yes, MIT</td><td>Yes, built in</td></tr>
-          <tr><th scope="row">Dia</th><td class="n">No</td><td class="u">—</td></tr>
-          <tr><th scope="row">Comet</th><td class="n">No</td><td class="u">—</td></tr>
-          <tr><th scope="row">Opera Neon</th><td class="n">No</td><td class="y">Yes, MCP Connector</td></tr>
-          <tr><th scope="row">Genspark</th><td class="n">No</td><td class="u">—</td></tr>
-          <tr><th scope="row">Chrome</th><td class="n">No</td><td class="p">Official, separate install</td></tr>
+          <tr><th scope="row">Which agents</th><td class="y">Any MCP client: Claude Code, Codex, Cursor, Gemini CLI and others</td><td class="p">Claude (the extension, and Claude Code with <code>claude --chrome</code>)</td><td class="y">Any MCP client</td><td class="y">Any MCP client</td></tr>
+          <tr><th scope="row">Your logins</th><td class="y">Yes, in the spaces you allow</td><td class="y">Yes, your Chrome</td><td class="p">Own profile by default; your Chrome with <code>--autoConnect</code> (Chrome 144+, remote debugging on)</td><td class="p">Own profile by default; your Chrome or Edge with the Playwright Extension</td></tr>
+          <tr><th scope="row">Where agent pages show</th><td class="y">Sidebar tabs, one named group per task</td><td class="y">A Chrome tab group</td><td class="p">Tabs in the attached Chrome</td><td class="y">A tab group</td></tr>
+          <tr><th scope="row">Several agents at once</th><td class="y">Each sees only its own pages plus yours</td><td class="u">Not documented</td><td class="p">Page IDs keep sessions' calls apart; no per-agent hiding documented</td><td class="u">Not documented</td></tr>
+          <tr><th scope="row">Keeping agents out</th><td class="y">Close a whole space with one click; enforced in the browser, and attached agents are detached. Ghost tabs always hidden</td><td class="y">Per-site approvals; admin allow and block lists on Team and Enterprise; won't buy, create accounts or trade</td><td class="n">Reaches what the attached profile reaches</td><td class="n">Reaches what the connected browser reaches</td></tr>
+          <tr><th scope="row">Asking you</th><td class="p">The agent can ask with buttons in the sidebar (<code>ask_user</code>); you can cut it off any time</td><td class="y">Approval modes: approve each action, approve automatically, or skip approvals</td><td class="u">Up to the agent client</td><td class="u">Up to the agent client</td></tr>
+          <tr><th scope="row">Cost and source</th><td class="y">Free, MIT</td><td class="n">Paid Claude plan (Pro and up); closed source</td><td class="y">Free, Apache-2.0</td><td class="y">Free, Apache-2.0</td></tr>
+          <tr><th scope="row">Browser</th><td class="p">Roar itself, for Mac (Windows: unsigned preview without the per-space block)</td><td class="y">Chrome extension</td><td class="y">Chrome</td><td class="y">Chrome or Edge</td></tr>
         </tbody>
       </table>
     </div>
-    <details class="full">
-      <summary>Full comparison: built-in AI, vertical tabs and 12 browsers</summary>
-    <div class="tablewrap">
-        <table class="cmp">
-          <thead><tr><th scope="col">Browser</th><th scope="col">Open source</th><th scope="col">Built-in AI</th><th scope="col">Your agent can drive it</th><th scope="col">Vertical tabs</th></tr></thead>
-          <tbody>
-            <tr class="roar"><th scope="row">Roar</th><td>Yes, MIT</td><td>None. Bring your own</td><td>Yes, built-in MCP server</td><td>Yes, with spaces</td></tr>
-            <tr class="grp"><th scope="rowgroup" colspan="5">AI browsers</th></tr>
-            <tr><th scope="row">Dia</th><td class="n">No</td><td class="n">Dia's assistant</td><td class="u">—</td><td class="p">Optional, since July 2025</td></tr>
-            <tr><th scope="row">ChatGPT Atlas</th><td class="n">No</td><td class="n">ChatGPT</td><td class="u">—</td><td class="n">Had them; reported discontinued (9to5Mac, July 9, 2026)</td></tr>
-            <tr><th scope="row">ChatGPT desktop app</th><td class="n">No</td><td class="n">ChatGPT</td><td class="u">—</td><td class="u">—</td></tr>
-            <tr><th scope="row">Perplexity Comet</th><td class="n">No</td><td class="n">Perplexity</td><td class="u">—</td><td class="u">—</td></tr>
-            <tr><th scope="row">Genspark</th><td class="n">No</td><td class="n">Genspark</td><td class="u">—</td><td class="u">—</td></tr>
-            <tr><th scope="row">Opera Neon</th><td class="n">No</td><td class="n">Neon AI, paid plan</td><td class="y">Yes, MCP Connector</td><td class="u">—</td></tr>
-            <tr class="grp"><th scope="rowgroup" colspan="5">Everyday browsers</th></tr>
-            <tr><th scope="row">Chrome</th><td class="n">No, only Chromium is</td><td class="n">Gemini</td><td class="p">Official, separate install (chrome-devtools-mcp)</td><td class="p">Optional, since April 2026</td></tr>
-            <tr><th scope="row">Edge</th><td class="n">No</td><td class="n">Copilot</td><td class="u">—</td><td class="p">Optional, since 2021</td></tr>
-            <tr><th scope="row">Brave</th><td class="y">Yes, MPL 2.0</td><td class="n">Leo</td><td class="u">—</td><td class="p">Optional, since 2023</td></tr>
-            <tr><th scope="row">Firefox</th><td class="y">Yes, MPL 2.0</td><td class="n">Chatbot sidebar, your pick of provider</td><td class="u">—</td><td class="p">Optional, since March 2025</td></tr>
-            <tr><th scope="row">Safari</th><td class="n">No</td><td class="n">Apple Intelligence</td><td class="u">—</td><td class="u">—</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </details>
-    <p class="asof">Checked October 17, 2026. Each "No" means we found no official support in the maker's public docs as of that date; a dash means we couldn't confirm it from the maker or the press. Spotted something out of date? <a href="https://github.com/roarbrowser/roar/issues">Open an issue</a> and we'll fix it.</p>
+    <p class="asof">Checked December 3, 2026, against the sources below. Spotted something out of date? <a href="https://github.com/roarbrowser/roar/issues">Open an issue</a> and we'll fix it.</p>
     <details class="src">
       <summary>Sources</summary>
       <ul>
-        <li>Dia vertical tabs: <a href="https://alternativeto.net/news/2025/7/vertical-tabs-and-faster-sidebar-interaction-now-available-in-dia-browser/">AlternativeTo, July 8, 2025</a></li>
-        <li>ChatGPT Atlas vertical tabs: <a href="https://www.macrumors.com/2025/11/20/chatgpt-atlas-update-vertical-tabs/">MacRumors, November 20, 2025</a>; discontinuation announced, folding into the ChatGPT desktop app: <a href="https://9to5mac.com/2026/07/09/openai-is-discontinuing-chatgpt-atlas-its-standalone-desktop-browser/">9to5Mac, July 9, 2026</a></li>
-        <li>Genspark: <a href="https://www.genspark.ai/">genspark.ai</a></li>
-        <li>Comet: <a href="https://www.perplexity.ai/comet">perplexity.ai/comet</a></li>
-        <li>Opera Neon MCP Connector, free plan: <a href="https://operaneon.com/news/your-ai-agents-can-use-opera-neon-free-of-charge">Opera, August 12, 2026</a></li>
-        <li>Chrome vertical tabs: <a href="https://blog.google/products-and-platforms/products/chrome/new-chrome-productivity-features/">Google, April 7, 2026</a>; chrome-devtools-mcp: <a href="https://github.com/ChromeDevTools/chrome-devtools-mcp">GitHub</a></li>
-        <li>Edge vertical tabs: <a href="https://explore.microsoft.com/en-us/edge/features/vertical-tabs">Microsoft</a></li>
-        <li>Brave license: <a href="https://github.com/brave/brave-browser/blob/master/LICENSE">GitHub</a>; vertical tabs: <a href="https://brave.com/blog/vertical-tabs/">Brave, May 31, 2023</a></li>
-        <li>Firefox vertical tabs: <a href="https://www.firefox.com/en-US/firefox/136.0/releasenotes/">Firefox 136 release notes, March 4, 2025</a></li>
+        <li>Claude in Chrome: <a href="https://claude.com/chrome">claude.com/chrome</a>; <a href="https://support.claude.com/en/articles/12012173-getting-started-with-claude-in-chrome">Getting started</a>; <a href="https://support.claude.com/en/articles/12902446-claude-for-chrome-permissions-guide">Permissions guide</a>; Claude Code: <a href="https://code.claude.com/docs/en/chrome">code.claude.com/docs/en/chrome</a></li>
+        <li>chrome-devtools-mcp: <a href="https://github.com/ChromeDevTools/chrome-devtools-mcp">README</a>, <a href="https://github.com/ChromeDevTools/chrome-devtools-mcp/blob/main/docs/advanced-usage.md">advanced usage</a></li>
+        <li>Playwright MCP: <a href="https://github.com/microsoft/playwright-mcp">README</a></li>
+        <li>Roar: <a href="https://github.com/roarbrowser/roar">README</a> and <a href="https://github.com/roarbrowser/roar/blob/main/docs/agents.md">agent guide</a></li>
       </ul>
     </details>
     <p class="quip">A browser doesn't need a company behind it.</p>
@@ -462,59 +435,54 @@ try { const t = localStorage.getItem('theme'); if (t) document.documentElement.d
     <a href="https://github.com/roarbrowser/roar#network--privacy">Privacy</a>
     <span>This site counts visits and downloads with anonymous, cookieless analytics (Aptabase and our self-hosted Umami, which keeps no IP addresses).</span>
     <span>Built on Chromium (CEF)</span>
-    <span>Chrome, Google, Gemini, Arc, Dia, Safari, Apple, macOS, Claude, Anthropic, Cursor, Codex, ChatGPT, OpenAI, Microsoft, Edge, Copilot, GitHub, Perplexity, Comet, Brave, Firefox, Mozilla, Opera, Genspark, Qwen, NVIDIA, Ollama, uBlock Origin and all other product names are trademarks of their owners; Roar is not affiliated with or endorsed by them.</span>
+    <span>Chrome, Google, Gemini, Arc, Dia, Safari, Apple, macOS, Claude, Anthropic, Cursor, Codex, ChatGPT, OpenAI, Microsoft, Edge, Copilot, GitHub, Playwright, Perplexity, Comet, Brave, Firefox, Mozilla, Opera, Genspark, Qwen, NVIDIA, Ollama, uBlock Origin and all other product names are trademarks of their owners; Roar is not affiliated with or endorsed by them.</span>
   </div>
 </footer>
 <script>
-// Point the download button at this computer's build (Mac chip or Windows); the rest go under "Other downloads"
-// in case the guess is wrong.
+// OS-aware download button. Mac (Apple Silicon) is the default, also when the API is unreachable;
+// Intel Macs get the last Intel build (1.7.3); Windows gets the x64 installer, labelled as an unsigned preview.
 (async () => {
+  const btn = document.getElementById('dl'), note = document.getElementById('dl-note'), more = document.getElementById('dl-more');
+  const REL = 'https://github.com/roarbrowser/roar/releases';
+  const INTEL = { url: `${REL}/download/v1.7.3/Roar-1.7.3-intel.dmg`, version: '1.7.3' };
   const win = /Windows/.test(navigator.userAgent);
-  let arm = !win;  // Safari hides the chip; most Macs sold since 2021 are Apple Silicon. Most Windows PCs are x64.
-  try {
+  let intel = false;  // Safari hides the chip; most Macs sold since 2021 are Apple Silicon.
+  if (!win) try {
     const h = await navigator.userAgentData?.getHighEntropyValues(['architecture']);
-    if (h?.architecture) arm = h.architecture === 'arm';
-    else if (!win) {
+    if (h?.architecture) intel = h.architecture === 'x86';
+    else {
       const gl = document.createElement('canvas').getContext('webgl');
       const r = gl && gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
-      if (/intel|amd|radeon/i.test(r || '')) arm = false;
+      intel = /intel|amd|radeon/i.test(r || '') && !/apple m\d/i.test(r || '');
     }
   } catch {}
-  // Windows gets the releases list if the API call below fails (rate limit); the latest release can lack Windows files.
-  // shortcut: add win-* keys here when Windows builds ship again.
-  const offered = new Set(['mac-arm', 'mac-intel']);
-  if (win && offered.has('win-x64')) Object.assign(document.getElementById('dl'), { href: 'https://github.com/roarbrowser/roar/releases', textContent: `Download for Windows${arm ? ' on ARM' : ''}` });
-  // Several releases: Windows files land on a release hours after its Mac ones, so each build comes from the newest release that has it.
-  const rels = await fetch('https://api.github.com/repos/roarbrowser/roar/releases?per_page=30').then(r => r.json()).catch(() => []);
-  const builds = [
-    { key: 'mac-arm', test: /^Roar-[\d.]+\.dmg$/, button: 'Download for Mac (Apple Silicon)', short: 'Mac (Apple Silicon)' },
-    { key: 'mac-intel', test: /-intel\.dmg$/, button: 'Download for Mac (Intel)', short: 'Mac (Intel)' },
-    // Installers first; the portable zips stay listed (and stand in on releases made before the installers).
-    { key: 'win-x64', test: /windows-x64-setup\.exe$/, button: 'Download for Windows', short: 'Windows (x64)' },
-    { key: 'win-arm', test: /windows-arm64-setup\.exe$/, button: 'Download for Windows on ARM', short: 'Windows (ARM)' },
-    { key: 'win-x64-zip', test: /windows-x64\.zip$/, button: 'Download for Windows (portable)', short: 'Windows portable zip (x64)' },
-    { key: 'win-arm-zip', test: /windows-arm64\.zip$/, button: 'Download for Windows on ARM (portable)', short: 'Windows portable zip (ARM)' },
-  ];
-  // 0.x builds carry older notices and offer; never send visitors there.
-  for (const b of builds) b.url = (Array.isArray(rels) ? rels : []).filter(r => !r.draft && !r.prerelease && !/^v0\./.test(r.tag_name)).flatMap(r => r.assets || []).find(a => b.test.test(a.name))?.browser_download_url;
-  const have = builds.filter(b => b.url && offered.has(b.key));
-  if (!have.length) return;  // Keep the plain links to the releases page.
-  const want = win ? (arm ? 'win-arm' : 'win-x64') : (arm ? 'mac-arm' : 'mac-intel');
-  const pick = have.find(b => b.key === want) || have.find(b => b.key.startsWith(win ? 'win' : 'mac')) || have[0];
-  const btn = document.getElementById('dl');
-  btn.href = pick.url;
-  btn.textContent = pick.button;
-  // Every other build sits in one "Other downloads" menu.
-  const others = have.filter(b => b !== pick);
-  if (!others.length) return;
-  const menu = Object.assign(document.createElement('details'), { className: 'os-menu' });
-  menu.append(Object.assign(document.createElement('summary'), { textContent: 'Other downloads' }));
-  const list = document.createElement('div');
-  list.append(...others.map(b => Object.assign(document.createElement('a'), { href: b.url, textContent: b.short })));
-  menu.append(list);
-  document.addEventListener('click', (e) => { if (!menu.contains(e.target)) menu.open = false; });
-  menu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { menu.open = false; menu.firstChild.focus(); } });
-  document.querySelector('.arch a').replaceWith(menu);
+  const mb = (a) => `${Math.round(a.size / 1048576)} MB`;
+  const ver = (r) => r.tag_name.replace(/^v/, '');
+  // Stable releases only; Windows files can land hours after the Mac ones, so each comes from the newest release that has it.
+  const rels = await fetch('https://api.github.com/repos/roarbrowser/roar/releases?per_page=10').then((r) => r.ok ? r.json() : []).catch(() => []);
+  const find = (re) => {
+    for (const r of Array.isArray(rels) ? rels : []) {
+      if (r.draft || r.prerelease) continue;
+      const a = (r.assets || []).find((x) => re.test(x.name));
+      if (a) return { url: a.browser_download_url, version: ver(r), size: mb(a) };
+    }
+  };
+  const mac = find(/^Roar-[\d.]+\.dmg$/), winSetup = find(/windows-x64-setup\.exe$/), winZip = find(/windows-x64\.zip$/);
+  const link = (href, text) => `<a href="${href}">${text}</a>`;
+  if (win) {
+    btn.textContent = 'Download for Windows (unsigned preview)';
+    btn.href = winSetup?.url || `${REL}/latest`;
+    note.innerHTML = `${winSetup ? `Version ${winSetup.version} · ${winSetup.size} · ` : ''}Windows x64. <strong>Unsigned preview:</strong> it isn't code-signed yet, so SmartScreen warns first (More info, then Run anyway). Agents can't be kept out of single spaces on Windows yet.`;
+    more.innerHTML = `Other downloads: ${[winZip && link(winZip.url, 'Portable zip (Windows)'), mac && link(mac.url, 'Mac (Apple Silicon)'), link(`${REL}/latest`, 'All files')].filter(Boolean).join(' · ')}`;
+  } else if (intel) {
+    btn.textContent = 'Download for Intel Mac (1.7.3)';
+    btn.href = INTEL.url;
+    note.innerHTML = `Intel builds stopped at 1.7.3, so this is the last one and it gets no newer features. Needs macOS 13 or later.`;
+    more.innerHTML = `Other downloads: ${[mac && link(mac.url, `Mac (Apple Silicon), ${mac.version}`), winSetup && link(winSetup.url, 'Windows (unsigned preview)'), link(`${REL}/latest`, 'All files')].filter(Boolean).join(' · ')}`;
+  } else {
+    if (mac) { btn.href = mac.url; note.innerHTML = `Version ${mac.version} · ${mac.size} · Apple Silicon, macOS 13 or later · signed and notarized.`; }
+    more.innerHTML = `Other downloads: ${[link(INTEL.url, 'Intel Mac (1.7.3, the last Intel build)'), winSetup && link(winSetup.url, 'Windows (unsigned preview)'), link(`${REL}/latest`, 'All files')].filter(Boolean).join(' · ')}`;
+  }
 })();
 </script>
 <script>
@@ -525,7 +493,10 @@ document.getElementById('copy').addEventListener('click', async (e) => {
 });
 </script>
 <script src="demo.js"></script>
-<script src="hero.js"></script>
+<script>
+// The hero recording is decorative motion: respect reduced motion by showing its poster frame.
+(() => { const v = document.getElementById('hero-video'); if (matchMedia('(prefers-reduced-motion: reduce)').matches) { v.removeAttribute('autoplay'); v.pause(); v.controls = true; } })();
+</script>
 <script>
 // Star count is a nicety: on any API failure (rate limit, offline) the badge keeps "Star on GitHub".
 fetch('https://api.github.com/repos/roarbrowser/roar').then(r => r.ok ? r.json() : null).then(d => {
