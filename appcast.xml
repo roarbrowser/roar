@@ -1,0 +1,816 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>Roar</title>
+    <item>
+      <title>1.3.0</title>
+      <pubDate>Sat, 24 Oct 2026 13:22:55 +0000</pubDate>
+      <sparkle:version>10300</sparkle:version>
+      <sparkle:shortVersionString>1.3.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Intel Macs are now supported. CDP connections need a per-launch token on Apple Silicon (Intel in 1.4). Agents can only act on their own tabs. Popups and extension windows stay in their own space. A missing space 0 in state.json is repaired. Accessibility contrast and focus fixes. Clearer privacy disclosures and third-party notices. Windows preview.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.3.0/Roar-1.3.0.dmg" type="application/octet-stream" sparkle:edSignature="HUAZNHgiAXpwN4/ueKqcNUwE11yi34q4qsP+uYiDfVl+YYP8y+chlp+diLPmHPAfmQTKrmRpXE4zhNd79EIjDw==" length="207615868"/>
+    </item>
+    <item>
+      <title>1.3.1</title>
+      <pubDate>Sun, 25 Oct 2026 10:49:20 +0000</pubDate>
+      <sparkle:version>10301</sparkle:version>
+      <sparkle:shortVersionString>1.3.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[- Intel Macs now get the agent access token.
+- Pages agents leave open now appear as tabs instead of hiding.
+- Verification codes can now fill from Gmail as well as Apple Mail.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.3.1/Roar-1.3.1.dmg" type="application/octet-stream" sparkle:edSignature="apFNjZEcM4PTjoXLlt9hJzLuSD4HvflqoyH341Yk2UQ/2Iw89fzft6KNfmgU+mVYxvhuZAeHETSQ9xlcycWJCw==" length="207620624"/>
+    </item>
+    <item>
+      <title>1.3.2</title>
+      <pubDate>Sun, 25 Oct 2026 13:29:30 +0000</pubDate>
+      <sparkle:version>10302</sparkle:version>
+      <sparkle:shortVersionString>1.3.2</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Settings: API keys and local servers now sit in a collapsed section.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.3.2/Roar-1.3.2.dmg" type="application/octet-stream" sparkle:edSignature="uWEGIsPgrPpVVRLSXFiT+Ta0Pvuf6ij+cH2PV1rcJti/V16KmnvFEra/9FKp91HqaHINxpwX3QsLzP/JaVy5Ag==" length="207620772"/>
+    </item>
+    <item>
+      <title>1.4.0</title>
+      <pubDate>Sun, 25 Oct 2026 15:47:02 +0000</pubDate>
+      <sparkle:version>10400</sparkle:version>
+      <sparkle:shortVersionString>1.4.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Send Diagnostics: Roar > Send Diagnostics… (Mac) and Settings > Send diagnostics (Mac and Windows) email Roar's error log with web addresses and your user folder removed. Ask: a signed-out Claude now says to run claude in Terminal and /login there.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.4.0/Roar-1.4.0.dmg" type="application/octet-stream" sparkle:edSignature="BOVB08xGxnHADHqtF58vAdNaXl7OsGhUM6+IkthVKcSN9o7yo9rBgGJ7nsxeY3lKcOOpJ2WrAZRJowTlcCpQBA==" length="207610387"/>
+    </item>
+    <item>
+      <title>1.5.0</title>
+      <pubDate>Sun, 25 Oct 2026 16:56:05 +0000</pubDate>
+      <sparkle:version>10500</sparkle:version>
+      <sparkle:shortVersionString>1.5.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Sign in from Roar: when Claude Code or Codex in Ask isn't signed in, a Sign in button runs its sign-in page in Roar and then asks your question again. Settings > Agents has the same button.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.5.0/Roar-1.5.0.dmg" type="application/octet-stream" sparkle:edSignature="zHoxsDVFq1FZKHPLknNVO7/w0zQYRKLzOGC3HVtz6CZCzFR/L5zzpQG4cxHperElEB0j2SgnccZ0vog9IP8ZBg==" length="207610688"/>
+    </item>
+    <item>
+      <title>1.5.1</title>
+      <pubDate>Sun, 25 Oct 2026 23:30:28 +0000</pubDate>
+      <sparkle:version>10501</sparkle:version>
+      <sparkle:shortVersionString>1.5.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Agent chat now shows the messages you send. Click the terminal view to drive the agent with arrow keys, Enter, Esc and Tab. With dictation on, the Ask and agent tabs have a mic button; hover it for the shortcut. Ask and agent chat render Markdown tables.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.5.1/Roar-1.5.1.dmg" type="application/octet-stream" sparkle:edSignature="lkdgZCxLVpIKxYKzh0rW8WJD6AgRIHsN6ZRoXko9PqPkBF4n6FNfFTPqpUZGb26DMDn1A7JAMyyIg4wUIGr5DA==" length="207618121"/>
+    </item>
+    <item>
+      <title>1.5.2</title>
+      <pubDate>Sun, 25 Oct 2026 23:52:46 +0000</pubDate>
+      <sparkle:version>10502</sparkle:version>
+      <sparkle:shortVersionString>1.5.2</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Ask has a refresh button beside the model picker, so newly started model servers and new keys show up without reopening the tab. Agent cards that need you now have a Reply button.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.5.2/Roar-1.5.2.dmg" type="application/octet-stream" sparkle:edSignature="XwvJzgiJn+F3NeT0upltw8sZZmtQv+Moz3DF8qggKHIe6tWmOs51KSVQssjGIFtyvbayNh2w9Ft/AWrRqUZ9Bg==" length="207618237"/>
+    </item>
+    <item>
+      <title>1.5.3</title>
+      <pubDate>Mon, 26 Oct 2026 00:21:06 +0000</pubDate>
+      <sparkle:version>10503</sparkle:version>
+      <sparkle:shortVersionString>1.5.3</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Agent rows in the sidebar now show their state in color: green working, orange needs you, a ring when done; a session's own color is a bar on its edge. Renaming an agent session in Roar now renames it in Claude Code too. The AI section can rename every session at once and has a refresh button, and live sessions have an End button.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.5.3/Roar-1.5.3.dmg" type="application/octet-stream" sparkle:edSignature="FjjARuqUU/kH9bwfzlBfGgw7YdFxtJplhqDy3FG30w6UuCwny7+m4RsxwPGhvVVbqoqLxNoAKOmDcnSu3siPBw==" length="207619506"/>
+    </item>
+    <item>
+      <title>1.5.4</title>
+      <pubDate>Mon, 26 Oct 2026 00:45:31 +0000</pubDate>
+      <sparkle:version>10504</sparkle:version>
+      <sparkle:shortVersionString>1.5.4</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[The agent terminal view now shows the whole screen: the agent's terminal takes the size of the view instead of a fixed 80 by 24, and long output is no longer cut off.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.5.4/Roar-1.5.4.dmg" type="application/octet-stream" sparkle:edSignature="bN4p0KIX9Qht3yMeTxM4/co2fTsuyE2780x2Itw0YPZlJDxeJxjKsyMwW49RFZp7gRuEpenFFKt7oXSyoOixAQ==" length="207620398"/>
+    </item>
+    <item>
+      <title>1.5.5</title>
+      <pubDate>Mon, 26 Oct 2026 01:14:02 +0000</pubDate>
+      <sparkle:version>10505</sparkle:version>
+      <sparkle:shortVersionString>1.5.5</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[The agent view and the Ask tab have text size buttons (A− and A+, or Cmd+ and Cmd−) for the terminal and the chat; the size is shared across AI windows.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.5.5/Roar-1.5.5.dmg" type="application/octet-stream" sparkle:edSignature="MIRrDvQGIlyZABiKCh5HJ03rx1h+QZNDKDgeyibWajcIkL1hA+FuCUXNeuLCHZ27aNMrouI4JRKY40yIWSRoAg==" length="207616978"/>
+    </item>
+    <item>
+      <title>1.5.6</title>
+      <pubDate>Mon, 26 Oct 2026 01:45:37 +0000</pubDate>
+      <sparkle:version>10506</sparkle:version>
+      <sparkle:shortVersionString>1.5.6</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Claude Code's background spare processes no longer show up as stuck agent sessions. Ending a session removes it once the agent has fully stopped. The Outlook and Gmail buttons have different icons. Bigger text no longer lets the chat scroll below the message box.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.5.6/Roar-1.5.6.dmg" type="application/octet-stream" sparkle:edSignature="ZqUzDxVUgLCM3QcoyFiK1xfR7R8STLEQWt1PMN/eXbQVaGh70jDk66ZeAPXFAwjIv6N8SBlHGeYM1DMdNSBtAQ==" length="207617755"/>
+    </item>
+    <item>
+      <title>1.6.0</title>
+      <pubDate>Mon, 26 Oct 2026 02:06:02 +0000</pubDate>
+      <sparkle:version>10600</sparkle:version>
+      <sparkle:shortVersionString>1.6.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[New Agents board (from the AI header) shows every agent, what it's doing, the helpers and commands it has running, and the tabs it holds. The agent chat shows running helpers. Agents' tabs now close two minutes after the agent finishes its turn, unless it starts again.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.6.0/Roar-1.6.0.dmg" type="application/octet-stream" sparkle:edSignature="4mkb+KmqvQUXh/JDKKMXZfshU/geaGn/3uBh14A/fC1MNcZDmn12Q77cZ6WHpMOjciAWWTkXnYRr38TkxCYNCA==" length="207645129"/>
+    </item>
+    <item>
+      <title>1.6.1</title>
+      <pubDate>Mon, 26 Oct 2026 02:41:26 +0000</pubDate>
+      <sparkle:version>10601</sparkle:version>
+      <sparkle:shortVersionString>1.6.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Pasting an image into an agent now sends it. Cmd+ and Cmd- change text size in the AI windows. In the terminal view, arrow keys, Enter, Esc, Tab and Ctrl-C reach the agent without clicking the terminal first. Wide tables wrap. Split ghost tabs stay under Ghost.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.6.1/Roar-1.6.1.dmg" type="application/octet-stream" sparkle:edSignature="QQfPLQQVC/B/NofK7HRYSJaFHB91C2chGXpl+A8e8w8n95VX7dei0RtPkLoonOprxEMFUPgCcJwz3v4YtNa+Bw==" length="207646388"/>
+    </item>
+    <item>
+      <title>1.6.2</title>
+      <pubDate>Mon, 26 Oct 2026 03:06:38 +0000</pubDate>
+      <sparkle:version>10602</sparkle:version>
+      <sparkle:shortVersionString>1.6.2</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[In the agent's terminal view you now type straight into the terminal, like a real one: every key, paste and pasted images go to the agent. The sidebar's End button works (click it twice). Questions an agent asks now show up in the agent view.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.6.2/Roar-1.6.2.dmg" type="application/octet-stream" sparkle:edSignature="DsrwNF1e4mqW81jzXuM52jkI4ICDjfa6RkqESStnIeKckd7r5CE0P2R06tiH09EqHmtrIF3+EQdAVdadMWi/DQ==" length="207647247"/>
+    </item>
+    <item>
+      <title>1.6.3</title>
+      <pubDate>Thu, 29 Oct 2026 00:18:47 +0000</pubDate>
+      <sparkle:version>10603</sparkle:version>
+      <sparkle:shortVersionString>1.6.3</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[⌘N opens a new window in the same Roar, so it shares your sign-ins live. ⇧⌘W closes just that window, and each tab's window is remembered across restarts.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.6.3/Roar-1.6.3.dmg" type="application/octet-stream" sparkle:edSignature="XKZ4vkaFafntIvjzxDCh67tgLOa0TCPG3Lt+3auZVf6N9JdJCqjAlhmBMlkrbwdKyV4xSuoDxPARcTpm4Ru9Aw==" length="207640986"/>
+    </item>
+    <item>
+      <title>1.7.0</title>
+      <pubDate>Fri, 30 Oct 2026 23:00:01 +0000</pubDate>
+      <sparkle:version>10700</sparkle:version>
+      <sparkle:shortVersionString>1.7.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Nested tab groups, Rename… for tabs that keeps the name across navigation, an emoji icon for each space, air traffic control (links from other apps open in the space you choose), and a one-click Copy URL button in the address bar.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.7.0/Roar-1.7.0.dmg" type="application/octet-stream" sparkle:edSignature="/PUC1EWi39ht3q9t6tuDnsp0uXp7y9wgwMMePCDfoOSn0MLt7P/0RWm5x4GSu46aMHTYQYuRDbCQ6BwW0DZCDQ==" length="207665484"/>
+    </item>
+    <item>
+      <title>1.7.1</title>
+      <pubDate>Mon, 02 Nov 2026 01:38:15 +0000</pubDate>
+      <sparkle:version>10701</sparkle:version>
+      <sparkle:shortVersionString>1.7.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Agent headless launches no longer open a stray about:blank tab.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.7.1/Roar-1.7.1.dmg" type="application/octet-stream" sparkle:edSignature="i2QIaA2j0LWi+Q6norHEjjF5zL6iOYnMXihBFqGvM7txi5Bk0Hx5+IHuRyP3AElS0Bo+6yuxt2REIci9kbSyCg==" length="207656594"/>
+    </item>
+    <item>
+      <title>1.7.2</title>
+      <pubDate>Mon, 02 Nov 2026 13:16:48 +0000</pubDate>
+      <sparkle:version>10702</sparkle:version>
+      <sparkle:shortVersionString>1.7.2</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Headless mode for agents now stays fully in the background: no Roar window appears at launch or when agents open pages, popups or windows. Pick Show Roar in the menu bar icon to see it.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.7.2/Roar-1.7.2.dmg" type="application/octet-stream" sparkle:edSignature="vzkLl+0p5E1EtRE87SU9F8zk7SgFJdlmopvt1zRNUvZKx0pilcY8IoHBHJhpWY0BPP98TMMqmaiyuaeupzmRBg==" length="207661149"/>
+    </item>
+    <item>
+      <title>1.7.3</title>
+      <pubDate>Mon, 02 Nov 2026 13:58:15 +0000</pubDate>
+      <sparkle:version>10703</sparkle:version>
+      <sparkle:shortVersionString>1.7.3</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Fixes a crash when you chose Stay on a page's "Leave site?" dialog, such as when leaving an unsent email.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.7.3/Roar-1.7.3.dmg" type="application/octet-stream" sparkle:edSignature="USlr5c48/9sX0SjlJ1K/wOM5FcI0g37jepMBXYvVJ+4leNADP88au2vIL9FrQKoxII0hiL2EgspRYltpGJMZDw==" length="207664619"/>
+    </item>
+    <item>
+      <title>1.7.4</title>
+      <pubDate>Mon, 02 Nov 2026 14:36:14 +0000</pubDate>
+      <sparkle:version>10704</sparkle:version>
+      <sparkle:shortVersionString>1.7.4</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Roar writes about 10 times less to disk: history now has its own file, and history and saved page text are written every few minutes instead of on every page change.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.7.4/Roar-1.7.4.dmg" type="application/octet-stream" sparkle:edSignature="6zqSpmRLSvqKZ+lWpoXqTqjhOkt4ISatIIyXOd0Z7NvSm1K2oa6otVMdY9sknX1yCAZq6BXqtbIFVqKF9SorDA==" length="207665060"/>
+    </item>
+    <item>
+      <title>1.7.5</title>
+      <pubDate>Mon, 02 Nov 2026 16:53:21 +0000</pubDate>
+      <sparkle:version>10705</sparkle:version>
+      <sparkle:shortVersionString>1.7.5</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Side by side is now a switch: press it again to go back to one page. Agent sessions Roar can't type into, such as ones from the Claude app, now say where to reply and offer to open that app, and no longer show "waiting for you".]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.7.5/Roar-1.7.5.dmg" type="application/octet-stream" sparkle:edSignature="5Nt2jfCue+kGm5PFOr7/Q7F6fa3TLGTJkvfO/16ECKmZlJT8fWChm4yl90lfbnNeSjyxqksh8xPpDKdm1KpMCg==" length="207658499"/>
+    </item>
+    <item>
+      <title>1.7.6</title>
+      <pubDate>Mon, 02 Nov 2026 17:25:42 +0000</pubDate>
+      <sparkle:version>10706</sparkle:version>
+      <sparkle:shortVersionString>1.7.6</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[A space where agents are allowed now shows a small green light on its dot instead of a ring, so it no longer looks like the space you're on.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.7.6/Roar-1.7.6.dmg" type="application/octet-stream" sparkle:edSignature="NYp62xIY1WONfa7/B0YSuTqmCtgJPt8yCv5SxtW8aIh04X9Hh2+Ua7pm6YZU7hbbK7gNngmBnRIKek1dQpeGCQ==" length="207658565"/>
+    </item>
+    <item>
+      <title>1.7.7</title>
+      <pubDate>Mon, 02 Nov 2026 21:54:31 +0000</pubDate>
+      <sparkle:version>10707</sparkle:version>
+      <sparkle:shortVersionString>1.7.7</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[The space you're on now sits on a lit tile in the sidebar, so it's easy to spot.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.7.7/Roar-1.7.7.dmg" type="application/octet-stream" sparkle:edSignature="F3hDUMktjIYNLCv09mIqZVr2QTiHlnxR2ISOiKx0NK7zK78RDmUFjgZKnaciWQW2gjInXbwbfH45yYrVs6jnCQ==" length="207659042"/>
+    </item>
+    <item>
+      <title>1.8.0</title>
+      <pubDate>Tue, 03 Nov 2026 02:04:33 +0000</pubDate>
+      <sparkle:version>10800</sparkle:version>
+      <sparkle:shortVersionString>1.8.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Site tweaks: a built-in manager for userscripts and userstyles. Install any .user.js or .user.css link, use the GM APIs and UserCSS settings, and import your Violentmonkey, Tampermonkey or Stylus backups. Boards: a canvas in each space for tab screenshots, links, notes and drawings (command bar › New board). New tabs and finished downloads can be named with AI; both are off by default in Settings, and ghost tabs are never named automatically. Rename with AI also works on split pairs and ghost tabs, and asks before sending a ghost tab's title and address.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.8.0/Roar-1.8.0.dmg" type="application/octet-stream" sparkle:edSignature="AKpClPXD+XDe2utJKSTL+HW/sKpvK5+BInUpnRRZyFITAW6GU32HxpOFvncIZTc+i84X1uppxuPWWJGzORMVBg==" length="207822579"/>
+    </item>
+    <item>
+      <title>1.9.0</title>
+      <pubDate>Tue, 03 Nov 2026 02:55:41 +0000</pubDate>
+      <sparkle:version>10900</sparkle:version>
+      <sparkle:shortVersionString>1.9.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Connect Hermes Agent and opencode from Settings > Agents. opencode now shows as connected when its config is opencode.json. Agent Files lists Hermes SOUL.md and skills, and opencode agents, commands and skills.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.9.0/Roar-1.9.0.dmg" type="application/octet-stream" sparkle:edSignature="fgUjJw5vs+9sinezc4bG6oPaa5cZdxtbnVDHM6RFqztVhe8y9+CcBcQA0ioMsopj+8ZcuORTIQai6T9NemvsCA==" length="207841984"/>
+    </item>
+    <item>
+      <title>1.9.1</title>
+      <pubDate>Tue, 03 Nov 2026 17:03:07 +0000</pubDate>
+      <sparkle:version>10901</sparkle:version>
+      <sparkle:shortVersionString>1.9.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Switching a space's agents off now disconnects agents already attached to its tabs, not just new ones. Model chat can use opencode (opencode 2) as a provider, with every tool switched off. Right click a tab or empty sidebar space to open a board, start a new one or see all boards.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.9.1/Roar-1.9.1.dmg" type="application/octet-stream" sparkle:edSignature="C3q0p254PzVeGiGow4ndUZHXpMMlY/51pHDf9Tma5JjG9R6Iu5cug0cxSOmyuZ6OtoJ4U1NHfjbuYUVcB9HzBw==" length="207893517"/>
+    </item>
+    <item>
+      <title>1.9.2</title>
+      <pubDate>Tue, 03 Nov 2026 21:40:05 +0000</pubDate>
+      <sparkle:version>10902</sparkle:version>
+      <sparkle:shortVersionString>1.9.2</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Model chat: Your subscriptions lists only the assistants Roar finds, the rest sit under More. Servers you add can take an API key. Model chat can now be your Ask about this page choice.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.9.2/Roar-1.9.2.dmg" type="application/octet-stream" sparkle:edSignature="tugzCLRa/RkHBGUhHZY74ESLB1iXGE37ipE8PZxAM3eu6VdqTsy0l9vVbFy6G+CqQK+BaR1p/ojWrwXSGbwWBg==" length="207894675"/>
+    </item>
+    <item>
+      <title>1.10.0</title>
+      <pubDate>Thu, 05 Nov 2026 00:16:55 +0000</pubDate>
+      <sparkle:version>11000</sparkle:version>
+      <sparkle:shortVersionString>1.10.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Copy an extension to another space with its data, so it arrives signed in (Settings > Extensions). OpenCode sessions now show in the AI sidebar, including when OpenCode connects to a server on another computer: connect it in Settings > Agents. The AI section groups sessions and chats by service when more than one is listed, and Ask chats name the right CLI.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.10.0/Roar-1.10.0.dmg" type="application/octet-stream" sparkle:edSignature="Z/cgxG142rt8926h9oh6NWYXBtJ8sDC0ivdRAcJheSIck6YSm84Cl2UcIFzt6fkj6xkNHsjEqimXH57BznYFCw==" length="207903116"/>
+    </item>
+    <item>
+      <title>1.11.0</title>
+      <pubDate>Thu, 05 Nov 2026 00:45:56 +0000</pubDate>
+      <sparkle:version>11100</sparkle:version>
+      <sparkle:shortVersionString>1.11.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[OpenCode sessions now have a Chat view, including sessions on a server on another computer. Restart any open OpenCode terminal to use it. When cmux refuses Roar, Roar now tells you what to change, in the session and in Settings > Agents.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.11.0/Roar-1.11.0.dmg" type="application/octet-stream" sparkle:edSignature="wz6RcqNTp8PzqiJV2r8uEDTs5OKkPst63TUeaalfohMFZSfP6TvnUC9rkW/2BFqZwn2nqK64UShxLrr/Qve9BQ==" length="207926262"/>
+    </item>
+    <item>
+      <title>1.12.0</title>
+      <pubDate>Thu, 05 Nov 2026 01:26:12 +0000</pubDate>
+      <sparkle:version>11200</sparkle:version>
+      <sparkle:shortVersionString>1.12.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Model chat can now use an OpenCode server, so Ask reaches the same model as your OpenCode terminals, even on another computer. Add it in Settings > Model chat. By default it only answers, with tools blocked by the server. Turn on tools to let Ask work as that server's agent, with approvals shown in the chat.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.12.0/Roar-1.12.0.dmg" type="application/octet-stream" sparkle:edSignature="LmNyHoxybKTE3GjRosNJByQEwwl22w0Sry0AibPSfIjcsNk7elUylv0XSng2qlQOUR+MqfA118kK+s6OWTdxCw==" length="207916103"/>
+    </item>
+    <item>
+      <title>1.12.1</title>
+      <pubDate>Thu, 05 Nov 2026 01:56:50 +0000</pubDate>
+      <sparkle:version>11201</sparkle:version>
+      <sparkle:shortVersionString>1.12.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[In an agent session's Chat view, the message box now stays on screen. Long chats could scroll it out of the window.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.12.1/Roar-1.12.1.dmg" type="application/octet-stream" sparkle:edSignature="r67lD0b0a1/dwCbG/P8+jHIFJhIAY7lWIW3rzq7Rp33VwqN2DHq3UixXhadxivVN/OeZenM5OvQqlvfdKu+8Ag==" length="207916192"/>
+    </item>
+    <item>
+      <title>1.13.0</title>
+      <pubDate>Thu, 05 Nov 2026 02:19:12 +0000</pubDate>
+      <sparkle:version>11300</sparkle:version>
+      <sparkle:shortVersionString>1.13.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Right-click Tabs, a tab group, Split, Artifacts or Ghost to close every tab listed there. Pinned tabs stay, and the others can come back from Recently Closed. Site tweaks also has a new lion icon.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.13.0/Roar-1.13.0.dmg" type="application/octet-stream" sparkle:edSignature="o7BFtqXlw2qnFsQq9K9w/RprAWcC/6CBLKu2G2BgYXrZLhMyaggaLuJKYbxk+u866jdPMXVDnnZze4fpqJxkCQ==" length="207930705"/>
+    </item>
+    <item>
+      <title>1.14.0</title>
+      <pubDate>Thu, 05 Nov 2026 03:15:08 +0000</pubDate>
+      <sparkle:version>11400</sparkle:version>
+      <sparkle:shortVersionString>1.14.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Settings > Model chat now lists everything you've set up at the top: drag to set the order Roar tries them, and remove anything you don't use. Agent turns that finish very quickly now raise a notification, and agent messages send a macOS notification by default. The site menu's Site tweaks and ad-block items are back in spaces with agents off, and those spaces are better protected from agents. On Windows, agents now stay off until you turn on Let agents use Roar in Settings, including after this update.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.14.0/Roar-1.14.0.dmg" type="application/octet-stream" sparkle:edSignature="/laAp38OFV5BRSZ/yfamRQU8ZEYw/I8fZBl4a8eoZ0sZZEUvw0tgAsM4ZfUnNoSrO7um3Pp8fj/2/PM6yk+EAQ==" length="207933375"/>
+    </item>
+    <item>
+      <title>1.15.0</title>
+      <pubDate>Thu, 05 Nov 2026 04:05:43 +0000</pubDate>
+      <sparkle:version>11500</sparkle:version>
+      <sparkle:shortVersionString>1.15.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Site tweaks can now span every space: turn on Site tweaks in every space in Settings > Extensions and all your spaces get the same scripts and styles, with a change in one reaching them all. What scripts store stays per space, and agents can't reach Site tweaks while this is on. Mac only for now.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.15.0/Roar-1.15.0.dmg" type="application/octet-stream" sparkle:edSignature="qPLardNJpoqXIpS7S5jIO7u+OdMaJnpj4Pqg8yvFEmvtcuBQKodAj1owixnY1Vk0PLqHaW9aZebDjRj5gLJyBw==" length="207951240"/>
+    </item>
+    <item>
+      <title>1.16.0</title>
+      <pubDate>Fri, 06 Nov 2026 10:13:19 +0000</pubDate>
+      <sparkle:version>11600</sparkle:version>
+      <sparkle:shortVersionString>1.16.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Pinned tabs now fill the sidebar: they share each row evenly up to your limit in Settings, and wide ones show the tab's name. Drag a pinned tab onto another to reorder it (hold Option to split them instead), or use Move in its menu. Tabs in a group can move up and down, and a group can be sorted by name or last active. The Gmail, Outlook and GitHub popovers are easier to close: the close button stays in view, and clicking the page or anywhere outside closes them. AI rename now works with an OpenCode server, and that server keeps its tools for Ask.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.16.0/Roar-1.16.0.dmg" type="application/octet-stream" sparkle:edSignature="rx3woCWS7YkUrrM9FYTlt3bWAhPng5Nvw00t24QJH9m/sID1GS+c7jD2JSDRaAQ3p//BiUbstRfcjCMKYn3XDw==" length="207957691"/>
+    </item>
+    <item>
+      <title>1.16.1</title>
+      <pubDate>Fri, 06 Nov 2026 11:19:10 +0000</pubDate>
+      <sparkle:version>11601</sparkle:version>
+      <sparkle:shortVersionString>1.16.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[The Ghost section now has an X on its header: one click closes every ghost tab, split pairs included.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.16.1/Roar-1.16.1.dmg" type="application/octet-stream" sparkle:edSignature="VvVHxL+v6e+TatgO6Ht9TU2h9m6LMeBirzLrLOoTQwfh5VHbhxs/92X0I8D9o/wI+kUl0emlUrnsNYAGrQl0BQ==" length="207958165"/>
+    </item>
+    <item>
+      <title>1.17.0</title>
+      <pubDate>Fri, 06 Nov 2026 11:58:40 +0000</pubDate>
+      <sparkle:version>11700</sparkle:version>
+      <sparkle:shortVersionString>1.17.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[⌘1–⌘9 now skip pinned tabs, so ⌘1 is your first real tab and ⌘9 the last. Ghost tabs are more private: their throwaway profile is now reliably deleted seconds after the last one closes, instead of often staying on disk with site names in it until the next launch. The model pickers show the tool you chose, such as opencode, instead of a bare "default".]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.17.0/Roar-1.17.0.dmg" type="application/octet-stream" sparkle:edSignature="bLcd7m5Huf6JbO7F9kM7Vt6f+1mcSvYPFECIzOsdfJ/iTWo4/LfkGYNKMgCqbQqtF6+xSo4+7C7xAp2YXV/CAw==" length="207949879"/>
+    </item>
+    <item>
+      <title>1.18.0</title>
+      <pubDate>Sat, 07 Nov 2026 04:34:15 +0000</pubDate>
+      <sparkle:version>11800</sparkle:version>
+      <sparkle:shortVersionString>1.18.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Hermes Agent in the sidebar: add a Hermes dashboard in Settings > Agents and its open sessions show up to watch, from any computer. Share your Savanna, or a new agent badge that ranks your agents' work from Cub to Apex Lion, as an image or animated GIF.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.18.0/Roar-1.18.0.dmg" type="application/octet-stream" sparkle:edSignature="8CYiVG9orBEQHPtvHvrzZNILPg9rcENaFPVqsN0rEci2t8t50Djqvo0u2RezQJHXP3G3PrYkcK5TroZR/HB/BQ==" length="208003560"/>
+    </item>
+    <item>
+      <title>1.19.0</title>
+      <pubDate>Sat, 07 Nov 2026 17:19:44 +0000</pubDate>
+      <sparkle:version>11900</sparkle:version>
+      <sparkle:shortVersionString>1.19.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[- Cleaner AI header in the sidebar: the label no longer gets cut off, the icons match, and Ask and Code sit together as a pair.
+- Hermes: Roar now shows the cards on your Hermes kanban board as well as your sessions, alerts you when a card is waiting on you, and drops sessions that have ended instead of keeping them for hours.
+- Hermes: when Hermes.app connects to a server on another computer, Connect for Hermes in Settings points Roar at that server for you.
+- Fixed old roar-mcp processes piling up each time Roar relaunched.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.19.0/Roar-1.19.0.dmg" type="application/octet-stream" sparkle:edSignature="0XX55VlEotko+fZOECznS3unbhX04ba14lGA9KIeg4asbPBd8CKr1hp5md4o1mLJr5ZM4dYiLu+pkj1KNYdmBQ==" length="208013914"/>
+    </item>
+    <item>
+      <title>1.20.0</title>
+      <pubDate>Sat, 07 Nov 2026 19:22:18 +0000</pubDate>
+      <sparkle:version>12000</sparkle:version>
+      <sparkle:shortVersionString>1.20.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Settings are easier to follow. Chat models (formerly Model chat) gives each provider one card with every way to connect: OpenAI and Anthropic by API key or plan, and Hermes, OpenCode and oMLX on this Mac or another machine. Extensions shows which space has which extension in one grid; click a spot to copy it there. Agents is simpler, and Hermes sessions can come from this Mac or another machine. Right-click the AI header to open your agent badge, which now animates and has a dark version. Name tabs with AI now renames a tab when it goes to another page.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.20.0/Roar-1.20.0.dmg" type="application/octet-stream" sparkle:edSignature="5s6jjKv0u2hlBVJSlYFjpSYq0TTbFltxPLZkFnnILCH4SEXEHdgVdBEbdiyHMm9iIkxj/ETjr71btuo9gPWeCg==" length="208033885"/>
+    </item>
+    <item>
+      <title>1.21.0</title>
+      <pubDate>Sat, 07 Nov 2026 22:11:29 +0000</pubDate>
+      <sparkle:version>12100</sparkle:version>
+      <sparkle:shortVersionString>1.21.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Your rank in Roar. Everyone now climbs an eight-rank lion ladder, from Cub to Apex Lion: the first ranks come from the days you use Roar, no AI needed, and the higher ones from agent work too. Your rank shows under Roar in the sidebar; click it to open your badge, which shows the whole ladder and what each rank needs, has its own light and dark switch, and a card whose mane grows as you climb. Ranks never go down and come with you through Settings › Backup. You can hide your rank from the badge page. Also: Chat models is now its name in the Ask picker and command bar.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.21.0/Roar-1.21.0.dmg" type="application/octet-stream" sparkle:edSignature="+sisxxBaK+i5JtliHRReDTLWr0/Myh4EOi01o3XVkuAGAnEE0V6JsZ/8XWefZHQK59aTTwngq0zKUp9yFcC/BA==" length="208032092"/>
+    </item>
+    <item>
+      <title>1.21.1</title>
+      <pubDate>Sun, 08 Nov 2026 02:36:03 +0000</pubDate>
+      <sparkle:version>12101</sparkle:version>
+      <sparkle:shortVersionString>1.21.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Agents can no longer cut themselves off from Roar by navigating or closing its hidden helper page; if it does close, Roar makes a new one.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.21.1/Roar-1.21.1.dmg" type="application/octet-stream" sparkle:edSignature="3j2xovsKvAjfCZ+lJkzbBKT0PCpLPh9W32LMJutn6QDUx4QtQibmy9ID4Uhk9AgW7DS6zA/Fd5x0dbxJjQP3Bw==" length="208033056"/>
+    </item>
+    <item>
+      <title>1.21.2</title>
+      <pubDate>Mon, 09 Nov 2026 00:12:56 +0000</pubDate>
+      <sparkle:version>12102</sparkle:version>
+      <sparkle:shortVersionString>1.21.2</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Agents can take screenshots of background tabs again. Before, a screenshot of a tab that was not on screen could hang for minutes.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.21.2/Roar-1.21.2.dmg" type="application/octet-stream" sparkle:edSignature="JMWCbeH/+p/n7n3bsCzzcs7GnWvbpufQDKux8Tw+W+VwiIDkoHFoYoB6qhJFVMqrUkANkRYrPMksv3k4VrUvAQ==" length="208034374"/>
+    </item>
+    <item>
+      <title>1.22.0</title>
+      <pubDate>Wed, 11 Nov 2026 05:55:27 +0000</pubDate>
+      <sparkle:version>12200</sparkle:version>
+      <sparkle:shortVersionString>1.22.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Site tweaks can now run in ghost tabs. In the Site tweaks manager, switch on "Run in ghost tabs" for any script or style you want there. Each ghost session gets a copy of just those, along with their saved data, so a script that hides things or remembers settings works the same in a ghost tab. Nothing a ghost tab changes goes back to your space: the copy is thrown away when the last ghost tab closes. Scripts stay off in ghost tabs unless you switch them on, and you can't install new ones from a ghost tab.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.22.0/Roar-1.22.0.dmg" type="application/octet-stream" sparkle:edSignature="1XnnrJTAHFcOPehX4wS0sPXFks9gYbozdKK2L1uUAe+K+dIFiJRQOYTSkOMrOIOC2tVkTVCLmw86r1h8aUdnBw==" length="208066412"/>
+    </item>
+    <item>
+      <title>1.22.1</title>
+      <pubDate>Thu, 12 Nov 2026 11:36:32 +0000</pubDate>
+      <sparkle:version>12201</sparkle:version>
+      <sparkle:shortVersionString>1.22.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Pinned groups keep their tabs when an agent finishes or a space is cleared. Outlook pop-outs like Edit draft open properly instead of a blank tab. Roar writes its data files far less often.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.22.1/Roar-1.22.1.dmg" type="application/octet-stream" sparkle:edSignature="o4aPB/QneDYod5qIXq4pFUDBa62LQ6PEkHWuKlEtZtbIYRc34NQqXiFGzMlza7xBEPcrF+p3SNlSNqYQ6ag0BQ==" length="208068217"/>
+    </item>
+    <item>
+      <title>1.22.2</title>
+      <pubDate>Thu, 12 Nov 2026 12:05:21 +0000</pubDate>
+      <sparkle:version>12202</sparkle:version>
+      <sparkle:shortVersionString>1.22.2</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Unread mail shows the first 3 messages per inbox, with a link to the rest. Each account has its own sign-out that removes only that account.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.22.2/Roar-1.22.2.dmg" type="application/octet-stream" sparkle:edSignature="zKr5Zn3fdiPHXm0m36NEOa9vvlCEq19giirPuJKhp6uKIPNC8XGbCZgOWjoyf0F4iYfsYCwkWEV0htn9bG1KDA==" length="208083312"/>
+    </item>
+    <item>
+      <title>1.22.3</title>
+      <pubDate>Thu, 12 Nov 2026 22:28:21 +0000</pubDate>
+      <sparkle:version>12203</sparkle:version>
+      <sparkle:shortVersionString>1.22.3</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Pinned tabs outside a group are now icon tiles: fixed size, wrapping, name on hover. In dark mode site icons sit on a light chip so black logos stay visible. Model chat explains why a server gives no models (no API at that address, key needed or refused) and adds /v1 to Hermes and oMLX addresses.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.22.3/Roar-1.22.3.dmg" type="application/octet-stream" sparkle:edSignature="2TEtsNRaRgg7+l7AUQUMIMpiKnVyTQvBVRzZuuZr8FryXOfmULFyQoFuQPzgY8xztaXW7OHRHLC2GLneI/G7Bw==" length="208083655"/>
+    </item>
+    <item>
+      <title>1.22.4</title>
+      <pubDate>Fri, 13 Nov 2026 00:38:46 +0000</pubDate>
+      <sparkle:version>12204</sparkle:version>
+      <sparkle:shortVersionString>1.22.4</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Settings > Agents now looks and works like Chat models: connected agents in an order you drag, and one card per agent with its status and Connect inside. Hermes has its own card with its sessions, dashboard and space.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.22.4/Roar-1.22.4.dmg" type="application/octet-stream" sparkle:edSignature="VfsY5zmQCwAIr1tPiH9zJ596XcHUPumFAxu1Z/kcdhQbFiQKMax99CSHfw47P6D2t7Qy5+3W6pyuZAXjL9yqDA==" length="208084802"/>
+    </item>
+    <item>
+      <title>1.23.0</title>
+      <pubDate>Fri, 13 Nov 2026 01:39:37 +0000</pubDate>
+      <sparkle:version>12300</sparkle:version>
+      <sparkle:shortVersionString>1.23.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Hermes in the sidebar now shows only what's live, the way Hermes's own apps do. Chats show while they're mid-turn and drop off once they answer or end. Board cards say how they're going (Working, Long step, May be stuck, Stuck), and anything waiting on you comes first. API calls, Roar's own tab naming among them, no longer show up as chats, and Roar now ends and hides its own helper chats in Hermes. The AI count now counts only the rows listed.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.23.0/Roar-1.23.0.dmg" type="application/octet-stream" sparkle:edSignature="6gn+lq2pkpz2r3KymqGMNMoXrhiF7XpzJEYcxP8T2y7dJ9Ik1dCKXMU5hpijQscuw3vS0rF0Cr1E7pZfy8hfBg==" length="208117293"/>
+    </item>
+    <item>
+      <title>1.24.0</title>
+      <pubDate>Fri, 13 Nov 2026 15:55:42 +0000</pubDate>
+      <sparkle:version>12400</sparkle:version>
+      <sparkle:shortVersionString>1.24.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Code dialog lists the Hermes agent and opens its dashboard. Rename buttons now appear only where a click can actually rename something; pinned tiles stretch edge to edge.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.24.0/Roar-1.24.0.dmg" type="application/octet-stream" sparkle:edSignature="rcRctCh3UOb6uZN7YHgkY8LznxrjzFuZkVgueIlpdZKE3SK5fnUPax3qw7YY9OGo0cl/MZVQBJQiysUuZrkyDQ==" length="208100423"/>
+    </item>
+    <item>
+      <title>1.24.1</title>
+      <pubDate>Fri, 13 Nov 2026 22:33:02 +0000</pubDate>
+      <sparkle:version>12401</sparkle:version>
+      <sparkle:shortVersionString>1.24.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Fixed the connect prompt to name the destination host before a redirect hop is reached; @match patterns that carried a port now match; the editor warns before you lose unsaved changes; one Save handles code and settings; imports and shares install as fresh copies so your local edits are never overwritten.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.24.1/Roar-1.24.1.dmg" type="application/octet-stream" sparkle:edSignature="Z0XpctCl0bbJuoDxH9ESD5a8Iztw9HmdXj1bvtNgcpBl6Orrn42ESKZOPZf5C6OXBf9uNlsZzPp+of603XTMBg==" length="208114661"/>
+    </item>
+    <item>
+      <title>1.24.2</title>
+      <pubDate>Fri, 13 Nov 2026 23:48:41 +0000</pubDate>
+      <sparkle:version>12402</sparkle:version>
+      <sparkle:shortVersionString>1.24.2</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Clicking a Hermes board card opens that card's chat.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.24.2/Roar-1.24.2.dmg" type="application/octet-stream" sparkle:edSignature="o59DDOppWG7gvISBHAFTg8bEBy4/fNYX3FPfK9rljq9bXu6lDIBM1gK/ynTnmWKdETDurXYWuwApkaCYL3w4CQ==" length="208116839"/>
+    </item>
+    <item>
+      <title>1.25.0</title>
+      <pubDate>Sat, 14 Nov 2026 03:06:53 +0000</pubDate>
+      <sparkle:version>12500</sparkle:version>
+      <sparkle:shortVersionString>1.25.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Site tweaks backups that round-trip: a Backups page with Export all, and imports that preview each item (add, replace or skip) before anything changes. Agents: clicks refuse a target hidden behind a banner or dialog, actions say whether the page changed, waits cover the requests an action starts, smarter form filling, shorter snapshots, and optional per-agent site limits.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.25.0/Roar-1.25.0.dmg" type="application/octet-stream" sparkle:edSignature="mwq9ziJSUnvHxaGLlgQAEHe9rLBh1aDZ48zVkKfbMInZGEiGHPWR13OySWDa3wYjIvDf79Ojx0qc6DNV4MwGDw==" length="208158963"/>
+    </item>
+    <item>
+      <title>1.26.0</title>
+      <pubDate>Sat, 14 Nov 2026 05:49:13 +0000</pubDate>
+      <sparkle:version>12600</sparkle:version>
+      <sparkle:shortVersionString>1.26.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Ghost tabs are now the incognito copy of the space you open them from (Mac): extensions you allow in incognito run there, and Settings > Extensions has an Allow in ghost tabs switch for each one. uBlock Origin Lite blocks in ghost tabs, and Site tweaks set to Run in ghost tabs keep working. Agents still can't reach ghost tabs.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.26.0/Roar-1.26.0.dmg" type="application/octet-stream" sparkle:edSignature="po8FGV8L79r9TRhZ+N0hz4gvIxsAT+8e3oTCk4L6J36YEHhY+62JuqlVz3oOmCjCfIT+M3Va1N+YHNRbzf2vAg==" length="208164192"/>
+    </item>
+    <item>
+      <title>1.27.0</title>
+      <pubDate>Sat, 14 Nov 2026 17:33:09 +0000</pubDate>
+      <sparkle:version>12700</sparkle:version>
+      <sparkle:shortVersionString>1.27.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Chromium 156 (CEF 156.0.30). A page your agent opens for you no longer replaces the tab you are on: it opens beside it, and a sidebar card with Open takes you there. Agents now reach pages their clicks open in the background. Fixes a crash when the last ghost tab closes.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.27.0/Roar-1.27.0.dmg" type="application/octet-stream" sparkle:edSignature="7Ve4FGhdVRrZGsLSiSb55cGlm/g4cK99AYl9VlRyEL0tKUFu7wVQeRcz1QlUQdYgw8XTkb8X0WxCpzb/rBMXDQ==" length="210386734"/>
+    </item>
+    <item>
+      <title>1.28.0</title>
+      <pubDate>Sat, 14 Nov 2026 23:59:29 +0000</pubDate>
+      <sparkle:version>12800</sparkle:version>
+      <sparkle:shortVersionString>1.28.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[An agent keeps each task in one tab group: different group names, renaming the group, or the agent closing its last tab no longer split a task into several groups. Site tweaks: Undo after deleting a tweak, a count of pending updates in the header, and New script for this site and Edit in the site menu.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.28.0/Roar-1.28.0.dmg" type="application/octet-stream" sparkle:edSignature="/taTWhrGWfTPv5hz9K8CV3VVhBFpQlmtBmcDx2r8IdjMNJn/O+OZcDoXkFkt1HWLd8XPYm8sWYS65Tuq6T/xBA==" length="210399445"/>
+    </item>
+    <item>
+      <title>1.29.0</title>
+      <pubDate>Tue, 17 Nov 2026 04:24:29 +0000</pubDate>
+      <sparkle:version>12900</sparkle:version>
+      <sparkle:shortVersionString>1.29.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Tab groups close when their last tab closes, pinned and agent groups too. Every closed tab now shows in Recently Closed, and whole groups and spaces can be restored at once. Open PDF and HTML files from Finder in Roar. Ghost tabs list your Site tweaks scripts and let you switch them on for the session. Extensions like Bitwarden now see the page you are looking at.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.29.0/Roar-1.29.0.dmg" type="application/octet-stream" sparkle:edSignature="FvYvbHbrkMB6EnNmT8w7Keh+R5aTrkjqWKUSfXEszAIM3M6Vhk+7bsC6dSvYdwbkDTlW4ghgX0rQpIqu9VFMAw==" length="193709532"/>
+    </item>
+    <item>
+      <title>1.29.1</title>
+      <pubDate>Tue, 17 Nov 2026 04:44:41 +0000</pubDate>
+      <sparkle:version>12901</sparkle:version>
+      <sparkle:shortVersionString>1.29.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Fixes the Windows build of 1.29.0. Same features: tab groups close with their last tab, every closed tab shows in Recently Closed with whole groups and spaces restorable, PDF and HTML files open from Finder, ghost tabs can use Site tweaks scripts, and extensions like Bitwarden see the page you are looking at.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.29.1/Roar-1.29.1.dmg" type="application/octet-stream" sparkle:edSignature="h0+E6WXS8vSl2innI2yDNgv/CfUCJvIVP6HLLhozm7Eipbxs6FH/JlFcZpJZmDIB+HKTeLnnC5eVS/MrEJ95Dw==" length="193710044"/>
+    </item>
+    <item>
+      <title>1.29.2</title>
+      <pubDate>Tue, 17 Nov 2026 20:05:38 +0000</pubDate>
+      <sparkle:version>12902</sparkle:version>
+      <sparkle:shortVersionString>1.29.2</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Mail panel: an account's sign-out button now signs out every Google account in the space after a confirm, and its hover explains that Google cannot sign out just one account.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.29.2/Roar-1.29.2.dmg" type="application/octet-stream" sparkle:edSignature="EizX8aRFDlwjK61uhscwKwbMF1u8+/mT9Vhr7+j9aAikhloe5CHWUX7mzUcAmiqulNM29BIlcMu1TWZy6F/wDA==" length="193713627"/>
+    </item>
+    <item>
+      <title>1.29.3</title>
+      <pubDate>Wed, 18 Nov 2026 14:29:11 +0000</pubDate>
+      <sparkle:version>12903</sparkle:version>
+      <sparkle:shortVersionString>1.29.3</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[The "agent opened a page" card now clears after 15 seconds instead of 45. Installs still on the old 45 s move to 15 s once.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.29.3/Roar-1.29.3.dmg" type="application/octet-stream" sparkle:edSignature="x3wFdDJ/Oy5nGxQz4H6GtwWzD5k0oH1MHqwrjgym05IGLUZu5qdTO+z3J7uT9ZKBy//98qZo52GVj/WBVDlsBw==" length="193711580"/>
+    </item>
+    <item>
+      <title>1.29.4</title>
+      <pubDate>Wed, 18 Nov 2026 14:50:18 +0000</pubDate>
+      <sparkle:version>12904</sparkle:version>
+      <sparkle:shortVersionString>1.29.4</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[The "agent needs you" card now clears after 45 seconds instead of 2 minutes. Questions an agent asks still wait for you. Installs still on the old 2 minutes move to 45 s once.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.29.4/Roar-1.29.4.dmg" type="application/octet-stream" sparkle:edSignature="FRTwzLU+VWQkbQkRazQ6RDkwCR12WSsrBttHl9dr+ZcNr5YWE/UK9giePbSysaBV4tylNwSroyauU7P14haABw==" length="193711579"/>
+    </item>
+    <item>
+      <title>1.29.5</title>
+      <pubDate>Sun, 22 Nov 2026 04:16:17 +0000</pubDate>
+      <sparkle:version>12905</sparkle:version>
+      <sparkle:shortVersionString>1.29.5</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Ghost tabs: site tweaks set to run in ghost tabs work again when a new ghost session gets the last session's leftover copy.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.29.5/Roar-1.29.5.dmg" type="application/octet-stream" sparkle:edSignature="UAPGq1ksBSDl/7tQXVnhdDXM3IADP+H3zV4Cky8kbRgkUPzNsU5t2R9XjggxHy+2p3wDbOXLp9yIEQzlY0KAAA==" length="193712091"/>
+    </item>
+    <item>
+      <title>1.29.6</title>
+      <pubDate>Sun, 22 Nov 2026 04:43:24 +0000</pubDate>
+      <sparkle:version>12906</sparkle:version>
+      <sparkle:shortVersionString>1.29.6</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Ghost tabs: an extension popup (Bitwarden and others) acts on the ghost tab in front, never on a space tab behind it. Split extensions open their popup in the ghost session.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.29.6/Roar-1.29.6.dmg" type="application/octet-stream" sparkle:edSignature="W2ATFQdgo1YyOfdSjooH2zNX3TQK1yBO8/9dgCCWRcCMQi0fR/i/4FdqJusVSjdfRawuysRq690ThRUfG0y4AA==" length="193713115"/>
+    </item>
+    <item>
+      <title>1.30.0</title>
+      <pubDate>Sun, 22 Nov 2026 07:17:07 +0000</pubDate>
+      <sparkle:version>13000</sparkle:version>
+      <sparkle:shortVersionString>1.30.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[CEF 158 (Chromium 158). Extensions you allow in ghost tabs, such as Bitwarden, now work fully there: they can fill and act on the ghost tab in front.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.30.0/Roar-1.30.0.dmg" type="application/octet-stream" sparkle:edSignature="2nCl+8Dgnb87qRVqG+kEgisgglslqQfn8zmB/KkEB7/fBC48EyqT/7oW7XB6sKtC4ShCpERS1S38lFFQHTeQCw==" length="199449052"/>
+    </item>
+    <item>
+      <title>1.31.0</title>
+      <pubDate>Sun, 22 Nov 2026 13:33:04 +0000</pubDate>
+      <sparkle:version>13100</sparkle:version>
+      <sparkle:shortVersionString>1.31.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Hermit service: opencode sessions and the Hermit board in the sidebar]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.31.0/Roar-1.31.0.dmg" type="application/octet-stream" sparkle:edSignature="F7R5EH9006zifVyQh8FqYu11RwZn/gbKZyJNhp2tGohmYRzr/utV+dIMqEW/wThDc2kJoYsQs1/wf506efpQCw==" length="199469532"/>
+    </item>
+    <item>
+      <title>1.31.1</title>
+      <pubDate>Sun, 22 Nov 2026 14:30:55 +0000</pubDate>
+      <sparkle:version>13101</sparkle:version>
+      <sparkle:shortVersionString>1.31.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Hermit rows open their opencode session in chat]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.31.1/Roar-1.31.1.dmg" type="application/octet-stream" sparkle:edSignature="9lS+kpJJ1zTOVljDFd6htXFzrrQfBonuAjmQv5V9KMB1/1mB3J//3H8uDa9VPz3QdKQyVPHBVAK9YKdooXWvDQ==" length="199471068"/>
+    </item>
+    <item>
+      <title>1.32.0</title>
+      <pubDate>Mon, 23 Nov 2026 13:11:25 +0000</pubDate>
+      <sparkle:version>13200</sparkle:version>
+      <sparkle:shortVersionString>1.32.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[One AI menu in Settings: Chat models and Agents sit under it, and each AI feature shows which model or agent answers it. Ask about this page names Roar Ask and each website properly. Model and rename pickers say where each choice comes from (Claude Code, OpenCode, Hermes). Hermes and Hermit join the agent order once connected.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.32.0/Roar-1.32.0.dmg" type="application/octet-stream" sparkle:edSignature="s4R/LWk9pMWhOqV7L44NqHsMWrLtzV4Qvn/BXWurfDdU3H5KpiL81Gbg3cfDcNjqPKQH7W5YTfLfw8pm4HFSCQ==" length="199473628"/>
+    </item>
+    <item>
+      <title>1.32.1</title>
+      <pubDate>Mon, 23 Nov 2026 13:35:06 +0000</pubDate>
+      <sparkle:version>13201</sparkle:version>
+      <sparkle:shortVersionString>1.32.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[The sidebar AI section names each coding session agent: sessions sit under a Claude Code, OpenCode or Hermes heading even when only one agent has sessions.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.32.1/Roar-1.32.1.dmg" type="application/octet-stream" sparkle:edSignature="Nv2Djs3Bla7UrctpUEjgiQ/RzdIcHZ3qinzyb8Y/xltziGTgbdVwv8/+ToNQ1BWGGzwQzWBG9iCcq+Q4rVofBQ==" length="199473627"/>
+    </item>
+    <item>
+      <title>1.33.0</title>
+      <pubDate>Mon, 23 Nov 2026 18:10:19 +0000</pubDate>
+      <sparkle:version>13300</sparkle:version>
+      <sparkle:shortVersionString>1.33.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[The Hermit service now lives under Settings > Agents > OpenCode. With its address and password saved, Chat models lists it as Hermit by itself, ready to be the default. A default model that stops answering now says who answers meanwhile.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.33.0/Roar-1.33.0.dmg" type="application/octet-stream" sparkle:edSignature="mVSiLqL4+EDChaq/kJCO4UxReT5+tFnApM9iIoXfAf/pOQB57EO6uGIlENxnPwYjT55cQTZHbZf9zLqzWtA8Dg==" length="199475163"/>
+    </item>
+    <item>
+      <title>1.34.0</title>
+      <pubDate>Tue, 24 Nov 2026 03:34:39 +0000</pubDate>
+      <sparkle:version>13400</sparkle:version>
+      <sparkle:shortVersionString>1.34.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Hermit rows have a Thinking box that shows what the session is thinking as it happens. Hermit rows update at once and their ages keep counting. Renamed chats take their new name: Claude Code renames and its own chat titles, Hermit renames and the Ask chats opened from them.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.34.0/Roar-1.34.0.dmg" type="application/octet-stream" sparkle:edSignature="fyrVAj6w2mFLKnYr7C+aPe8kIqHX3u72JFHu9etuJYFGOpDCatZz7lfh05tJZHW7NtoYMkJrKtCES2PV0FyTDg==" length="199486428"/>
+    </item>
+    <item>
+      <title>1.35.0</title>
+      <pubDate>Tue, 24 Nov 2026 04:29:31 +0000</pubDate>
+      <sparkle:version>13500</sparkle:version>
+      <sparkle:shortVersionString>1.35.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[A Hermit session opened from the sidebar now follows along live: replies, its current step, prompts from anywhere, new approvals and renames. A Thinking box in its header shows what it is thinking as it happens. The Thinking boxes on the sidebar rows are gone.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.35.0/Roar-1.35.0.dmg" type="application/octet-stream" sparkle:edSignature="ps5ZsC2SiAX7cBMLZpZ/PnbJxIzAzFpWEbBRSKVYhC902S/T/lvGL6BEzn4R5A8vCoCDTiDs3IZ2bvXaTg53DQ==" length="199496156"/>
+    </item>
+    <item>
+      <title>1.36.0</title>
+      <pubDate>Sat, 28 Nov 2026 01:30:17 +0000</pubDate>
+      <sparkle:version>13600</sparkle:version>
+      <sparkle:shortVersionString>1.36.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Extensions now see Roar tabs as normal browser windows, not pop-ups, so password managers and other extensions find the tab you are on. Updated to CEF 158.0.6 (Chromium 158.0.8127.89) with the latest security fixes.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.36.0/Roar-1.36.0.dmg" type="application/octet-stream" sparkle:edSignature="QlqRSbyh68XknJ5WA/+hzbAOm0vSfVOHwjsUuwe1hVNYKJFvzhmhedP84QESBqM1sR7Nobgpp68NN0H20/SRCQ==" length="200105436"/>
+    </item>
+    <item>
+      <title>1.37.0</title>
+      <pubDate>Sat, 28 Nov 2026 19:17:04 +0000</pubDate>
+      <sparkle:version>13700</sparkle:version>
+      <sparkle:shortVersionString>1.37.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Remote screen viewers you list in Settings > Advanced > Keyboard now get ⌘Q, ⌘W, ⌘H and ⌘M while they hold the keyboard in full screen, so Roar no longer quits, closes the tab, hides or minimizes under them. The list is empty by default, so nothing changes unless you add a site.
+
+Roar-1.37.0.dmg is for Apple Silicon Macs. Open the DMG and drag Roar to Applications.
+
+You only need the DMG. The other files are source code that Roar's open-source licenses require: FFmpeg (LGPL), uBlock Origin Lite (GPL) and Roar's Chromium/CEF patches.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.37.0/Roar-1.37.0.dmg" type="application/octet-stream" sparkle:edSignature="9ag7SOMi4KjFjAuctFC1k15HsN2uAGlIBqAVeBd2nIfKaR6oAelUjvtM51RqsV5n6vWljMzMPyyfn7Tqw8MnDg==" length="200112092"/>
+    </item>
+    <item>
+      <title>1.38.0</title>
+      <pubDate>Sun, 29 Nov 2026 11:46:17 +0000</pubDate>
+      <sparkle:version>13800</sparkle:version>
+      <sparkle:shortVersionString>1.38.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Full screen in two steps: the first fn+F (or Control-Command-F) hides the sidebar so the page fills the window, the second goes native full screen. Picture in picture now works on any page with a video, including embedded players and sites that turn it off; right-click a tab for Picture in picture.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.38.0/Roar-1.38.0.dmg" type="application/octet-stream" sparkle:edSignature="fjzeIwYbBgcOpcMS5ZzqBsD4qyPcQZLJ4+CYSzDREHP0Gop/kvdbojD1xFsRHaOcGiUPxeiBwdGvXcu0B6M0BQ==" length="200121820"/>
+    </item>
+    <item>
+      <title>1.39.0</title>
+      <pubDate>Sun, 29 Nov 2026 14:40:23 +0000</pubDate>
+      <sparkle:version>13900</sparkle:version>
+      <sparkle:shortVersionString>1.39.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Touch ID passkeys on websites on the Mac. Roar is now signed by HighAcre Labs: macOS asks once for Roar's saved chat keys and asks again for privacy permissions such as Screen Recording.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.39.0/Roar-1.39.0.dmg" type="application/octet-stream" sparkle:edSignature="BOefZqAYplQj207eZdWaMNULAsp0zTmUGIpb0M6hdFbRq8whs7N8C7i7dQV3tt/511b9ziCQI/9+1/qpgZeDAA==" length="200130517"/>
+    </item>
+    <item>
+      <title>1.40.0</title>
+      <pubDate>Sun, 29 Nov 2026 19:05:05 +0000</pubDate>
+      <sparkle:version>14000</sparkle:version>
+      <sparkle:shortVersionString>1.40.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Option-click a pinned extension to open its popup in a tab. Right-click a pinned extension for a menu: Open in Tab, Inspect Popup and Unpin.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.40.0/Roar-1.40.0.dmg" type="application/octet-stream" sparkle:edSignature="wnqlQJxnq2tkyifXKtlZggcf2m76TjXt3t4+Xnfo8eTwV9W6lfFiz2bJQk8vC92DfvoPRpq03ChoZWDYEWq6BQ==" length="200131030"/>
+    </item>
+    <item>
+      <title>1.41.0</title>
+      <pubDate>Sun, 29 Nov 2026 19:54:04 +0000</pubDate>
+      <sparkle:version>14100</sparkle:version>
+      <sparkle:shortVersionString>1.41.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Settings > Spaces: link rules are now a list (site, space, reorder, remove) instead of a text box. Agent sessions no longer need cmux; new sessions open in tmux or Terminal.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.41.0/Roar-1.41.0.dmg" type="application/octet-stream" sparkle:edSignature="SbConhBIc7Rya1fFhgO9jbwmmn16cVqk0utWuaFmNo1mNfU6bOMWsqpzAQzz1jaInkuP3B+r23hGPYIc9FwtCw==" length="200131542"/>
+    </item>
+    <item>
+      <title>1.42.0</title>
+      <pubDate>Sun, 29 Nov 2026 20:54:05 +0000</pubDate>
+      <sparkle:version>14200</sparkle:version>
+      <sparkle:shortVersionString>1.42.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[New spaces get their own color instead of the grey Default dot. Settings > Spaces now lists every space with its name, color, icon, agent access and Remove, in sidebar order; drag a row to reorder. Add space stays in Settings.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.42.0/Roar-1.42.0.dmg" type="application/octet-stream" sparkle:edSignature="ZieJelxPUnTwgwvdaCA8RcOJ0aF7+9+RG15eBzcqz8TkYPLC2P9dMOlDNs3hdBXO8mPfmm/7E1IFwHegQrqhDA==" length="200144854"/>
+    </item>
+    <item>
+      <title>1.43.0</title>
+      <pubDate>Mon, 30 Nov 2026 01:36:34 +0000</pubDate>
+      <sparkle:version>14300</sparkle:version>
+      <sparkle:shortVersionString>1.43.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Picture in picture now works on pages that draw on a canvas instead of playing a video, such as remote screen viewers, games and maps: press ⇧⌘P and the canvas plays live in the picture in picture window.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.43.0/Roar-1.43.0.dmg" type="application/octet-stream" sparkle:edSignature="M4tPi3too+PG6Cdt0SKKdOPb2EPVFMaOLCGRMLp+7aK3VOknYUnhdGY5/zqoWHle0N7P5/DfmE1ERJJKGloaCQ==" length="200145878"/>
+    </item>
+    <item>
+      <title>1.43.1</title>
+      <pubDate>Mon, 30 Nov 2026 13:02:19 +0000</pubDate>
+      <sparkle:version>14301</sparkle:version>
+      <sparkle:shortVersionString>1.43.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Password managers such as Bitwarden fill the tab you see: autofill and their keyboard shortcuts now reach the page in front, also when you start them from the sidebar.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.43.1/Roar-1.43.1.dmg" type="application/octet-stream" sparkle:edSignature="AX9+Ne848bbGyr2ziMbbYuGouC9MJmD30BQUaTNAmIew2oof003n5KZl/+BuEoZEf1gZDDh+fP4RXxXkfqlhDQ==" length="217309522"/>
+    </item>
+    <item>
+      <title>1.43.2</title>
+      <pubDate>Mon, 30 Nov 2026 21:10:08 +0000</pubDate>
+      <sparkle:version>14302</sparkle:version>
+      <sparkle:shortVersionString>1.43.2</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Agents can no longer be fooled by page text: a page that puts line breaks in its text, labels or title can no longer fake the lines an agent reads in a page snapshot.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.43.2/Roar-1.43.2.dmg" type="application/octet-stream" sparkle:edSignature="1R3z5Y3Gfuxvaw3ygkhpwgR1cneOe3z27xu9NQMXcFbxucZV6+XqoM+G+noitCupZlv0Ibzrs4+IkmzKshd6BQ==" length="217309601"/>
+    </item>
+    <item>
+      <title>1.43.3</title>
+      <pubDate>Tue, 01 Dec 2026 00:07:12 +0000</pubDate>
+      <sparkle:version>14303</sparkle:version>
+      <sparkle:shortVersionString>1.43.3</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Closing an AI chat removes it from the sidebar. Past chats wait behind Show closed chats. Each chat row has one button. Hermit lists live work only. Chat view takes the session terminal color.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.43.3/Roar-1.43.3.dmg" type="application/octet-stream" sparkle:edSignature="DZUIE+Phl1HXGpmaf4uSoax9FDhdKbuKUR22XKEqj/p6dWafWaOIoRjWKmX0QQCdnAebHtf06anqeH3gQ962Dg==" length="217310163"/>
+    </item>
+    <item>
+      <title>1.43.4</title>
+      <pubDate>Tue, 01 Dec 2026 00:28:27 +0000</pubDate>
+      <sparkle:version>14304</sparkle:version>
+      <sparkle:shortVersionString>1.43.4</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Done cards in the sidebar clear after their time even when Roar is not in front. Hover still pauses them.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.43.4/Roar-1.43.4.dmg" type="application/octet-stream" sparkle:edSignature="hfDiHcxiGr4Wxx+YAn78pZF+J6N0YxspjRnlfj6nR5F1i6mGiWLIPs7exZ3+90HQmSSkcR4bH5rOdP/lo9mHBg==" length="217310410"/>
+    </item>
+    <item>
+      <title>1.43.5</title>
+      <pubDate>Tue, 01 Dec 2026 00:46:34 +0000</pubDate>
+      <sparkle:version>14305</sparkle:version>
+      <sparkle:shortVersionString>1.43.5</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Fixes a crash after a few hours of use with an agent view open: Roar leaked file handles until it could not start a new tab or reload.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.43.5/Roar-1.43.5.dmg" type="application/octet-stream" sparkle:edSignature="xAt3rLwnUgcEbm173EaMT80sBhJJ7T4iElFRUT4Y1+stfJtYu/Iq5nU5rA6Xg2wqPPRXC9SDxhXUgbDYM2dGCg==" length="217310340"/>
+    </item>
+    <item>
+      <title>1.43.6</title>
+      <pubDate>Tue, 01 Dec 2026 11:15:19 +0000</pubDate>
+      <sparkle:version>14306</sparkle:version>
+      <sparkle:shortVersionString>1.43.6</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Split view: moving the divider only resizes the panes, so videos stay sharp and in place]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.43.6/Roar-1.43.6.dmg" type="application/octet-stream" sparkle:edSignature="7l7AUmjLUx4dqnDYUzKDwHwW63OkbU2XMrWP7tWYQRJzLpyFQJj0UstSrqVUZNJ3hpB3Ed9XAIDW5v6VSWN2DQ==" length="217311670"/>
+    </item>
+    <item>
+      <title>1.43.7</title>
+      <pubDate>Tue, 01 Dec 2026 11:36:23 +0000</pubDate>
+      <sparkle:version>14307</sparkle:version>
+      <sparkle:shortVersionString>1.43.7</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Agent view: link codes from the terminal no longer show as text]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.43.7/Roar-1.43.7.dmg" type="application/octet-stream" sparkle:edSignature="GXJD6WaxfU/GhZFjyO8YbBTciIJ5R+DKtL5HYZAWJzu2IFZAJA/fF0j5yyuq1qjUZg9rJqdDPjFYKE4A81myBQ==" length="217312022"/>
+    </item>
+    <item>
+      <title>1.43.8</title>
+      <pubDate>Tue, 01 Dec 2026 21:55:57 +0000</pubDate>
+      <sparkle:version>14308</sparkle:version>
+      <sparkle:shortVersionString>1.43.8</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Roar no longer grows its memory each time you switch to another app: the window previews it shows while in the background now free their images (about 10 MB per open window per switch before).]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.43.8/Roar-1.43.8.dmg" type="application/octet-stream" sparkle:edSignature="mU3HooJNQUKvf7EEGCfJ7qpJCZBHMyMppk/UfW1ImTSE4MyFqy0HTS3JrcKXjHpkJ3OWlTS6ZO4xWFtfKq9wCg==" length="217311668"/>
+    </item>
+    <item>
+      <title>1.43.10</title>
+      <pubDate>Wed, 02 Dec 2026 01:02:12 +0000</pubDate>
+      <sparkle:version>14310</sparkle:version>
+      <sparkle:shortVersionString>1.43.10</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Agent browser calls can no longer freeze an agent session: every call now ends with an error once its deadline passes. Agents can also see sign-in forms inside frames marked role=none, such as the App Store Connect login, so vault sign-in reaches them.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.43.10/Roar-1.43.10.dmg" type="application/octet-stream" sparkle:edSignature="9jZfFAIfXNl/D1MrBlf9HAB7q5HlFtL6EpE0bsc9N7/r46baAMfY3Y4gWuZ2TKGhVbJOKkJtz8nYeS3pJS2UBw==" length="217309063"/>
+    </item>
+    <item>
+      <title>1.43.11</title>
+      <pubDate>Wed, 02 Dec 2026 14:14:05 +0000</pubDate>
+      <sparkle:version>14311</sparkle:version>
+      <sparkle:shortVersionString>1.43.11</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Background tabs stop drawing while an agent is connected: agents now emulate focus only on the page they act on, which frees gigabytes of GPU memory and CPU with many tabs open.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.43.11/Roar-1.43.11.dmg" type="application/octet-stream" sparkle:edSignature="6EdY9N3cALMwDpfnqC7+oO95W1MYXkn56R9Dt7uFMQQt1HiX2t1fluL6UX2diZMKuMLaYVwY2WlIgiPrlWPOAg==" length="217309197"/>
+    </item>
+  </channel>
+</rss>
