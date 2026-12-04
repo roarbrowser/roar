@@ -21,8 +21,9 @@ code makes that we know of (Chromium's are below):
   store the address. Builds run from a source checkout, headless instances and scratch data folders
   never send it. Starting over with a new data folder counts as a new install.
 
-- **Updates:** Sparkle checks `raw.githubusercontent.com/roarbrowser/roar/main/appcast.xml`
-  (the Intel build uses its own appcast; Windows reads `appcast-windows-x64.xml` on the `gh-pages`
+- **Updates:** Sparkle checks `raw.githubusercontent.com/roarbrowser/roar/gh-pages/appcast.xml`
+  (`main/appcast.xml` up to 1.43.11; the Intel build uses its own appcast; Windows reads
+  `appcast-windows-x64.xml`, or `appcast-windows-x64-beta.xml` with beta updates on, on the `gh-pages`
   branch) and downloads new releases from GitHub.
   Checks send no system profile; GitHub sees your IP address and Roar's version, as with any download.
 - **Search:** what you type in the command bar or new tab goes to your search engine

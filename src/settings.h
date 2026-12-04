@@ -86,6 +86,7 @@ struct Settings {
   bool agents_had_ring = false;  // Agents could reach a space after onboarding (the hint then says how to reconnect).
   bool agent_ring_seen = false;  // The sidebar's one-time note explaining the ring on a space dot was dismissed.
   std::string after_updates = "ask";  // Unpinned tabs after a Sparkle update relaunch: ask, restore or never (update_restore.h).
+  bool beta_updates = false;  // Settings > Advanced > Get beta updates: Sparkle also offers the "beta" channel (Mac), the beta feed on Windows.
   bool messages_codes = false;  // Fill codes from Messages (otp-fill.js); off means chat.db is never read.
   bool mail_codes = false;  // The same from Apple Mail; its own switch so turning on Messages never reads Mail.
   bool dictation = false;  // On-device dictation (dictation.h); off means the mic is never opened.
@@ -182,6 +183,7 @@ inline const std::vector<SettingField>& SettingFields() {
       {"chatDefaultsSeen", &Settings::chat_defaults_seen, false},
       {"chatSearch", &Settings::chat_search, true},
       {"afterUpdates", &Settings::after_updates, true},
+      {"betaUpdates", &Settings::beta_updates, true},
       {"agentRingSeen", &Settings::agent_ring_seen, true},
       {"footerTour", &Settings::footer_tour, true},
       {"agentsHadRing", &Settings::agents_had_ring, true},

@@ -64,6 +64,7 @@ jobs:
         run: |
           foreach ($f in 'Roar.exe', 'WinSparkle.dll') { if (-not (Test-Path "build\src\Release\$f")) { throw "missing $f" } }
           if (-not (Select-String -Quiet -SimpleMatch 'roarbrowser/roar/gh-pages/appcast-windows-${{ matrix.arch }}.xml' build\src\Release\Roar.exe)) { throw 'appcast URL not in Roar.exe' }
+          if (-not (Select-String -Quiet -SimpleMatch 'roarbrowser/roar/gh-pages/appcast-windows-${{ matrix.arch }}-beta.xml' build\src\Release\Roar.exe)) { throw 'beta appcast URL not in Roar.exe' }
       # Compile the installer (and its uninstaller) on every build, not only at release.
       - name: Installer
         shell: pwsh
@@ -164,7 +165,9 @@ jobs:
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
           gh release upload $env:TAG Roar-windows-x64-setup.exe --clobber -R $env:GITHUB_REPOSITORY
-  # WinSparkle feed: one appcast per arch on the gh-pages branch, pointing at this release's EdDSA-signed
+  # WinSparkle beta feed: every release goes to appcast-windows-<arch>-beta.xml; the stable feed
+  # (appcast-windows-<arch>.xml) moves only with the weekly promotion (promote-stable.yml).
+  # One appcast per arch and channel on the gh-pages branch, pointing at this release's EdDSA-signed
   # installers. main only takes changes by PR (ruleset), so the feed lives on a branch of its own that holds
   # nothing but the appcast files. main's appcast-windows-*.xml stay for older installs, which still read
   # main: a PR copies the gh-pages feed there once, for the first release that reads gh-pages.
@@ -201,12 +204,12 @@ jobs:
             gh release download "$TAG" -p "$f" -D "$RUNNER_TEMP" -R "$GITHUB_REPOSITORY"
             sig=$(openssl pkeyutl -sign -inkey "$RUNNER_TEMP/ed.pem" -rawin -in "$RUNNER_TEMP/$f" | base64 -w0)
             # Leaves the feed alone when it already offers this installer (a re-run, or a second run for the tag).
-            (cd pages && bash ../scripts/windows-appcast.sh "$TAG" "$a" "$build" "$RUNNER_TEMP/$f" "$sig" "$GITHUB_REPOSITORY")
+            (cd pages && bash ../scripts/windows-appcast.sh "$TAG" "$a" "$build" "$RUNNER_TEMP/$f" "$sig" "$GITHUB_REPOSITORY" beta)
           done
           rm -f "$RUNNER_TEMP/ed.pem" "$RUNNER_TEMP"/Roar-windows-*-setup.exe
           cd pages
           git config user.name roarbrowser && git config user.email 342802191+roarbrowser@users.noreply.github.com
           git add appcast-windows-*.xml
-          git diff --cached --quiet && { echo "Windows appcast already up to date for $TAG; no commit"; exit 0; }
-          git commit -qm "Windows appcast: $TAG"
+          git diff --cached --quiet && { echo "Windows beta appcast already up to date for $TAG; no commit"; exit 0; }
+          git commit -qm "Windows beta appcast: $TAG"
           for i in 1 2 3; do git push -q origin HEAD:gh-pages && exit 0; sleep 10; git pull -q --rebase origin gh-pages || exit 1; done; exit 1

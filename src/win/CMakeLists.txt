@@ -45,7 +45,8 @@ string(REGEX MATCH "CFBundleShortVersionString</key><string>([^<]+)" _ "${_plist
 set(_short "${CMAKE_MATCH_1}")
 string(REGEX MATCH "CFBundleVersion</key><string>([^<]+)" _ "${_plist}")
 target_compile_definitions(${CEF_TARGET} PRIVATE ROAR_VERSION=L"${_short}" ROAR_BUILD=L"${CMAKE_MATCH_1}"
-  ROAR_APPCAST="https://raw.githubusercontent.com/roarbrowser/roar/gh-pages/appcast-windows-${ROAR_ARCH}.xml")
+  ROAR_APPCAST="https://raw.githubusercontent.com/roarbrowser/roar/gh-pages/appcast-windows-${ROAR_ARCH}.xml"
+  ROAR_APPCAST_BETA="https://raw.githubusercontent.com/roarbrowser/roar/gh-pages/appcast-windows-${ROAR_ARCH}-beta.xml")
 set_target_properties(${CEF_TARGET} PROPERTIES OUTPUT_NAME "Roar")
 
 # CEF runtime next to the exe, then Roar's own resources (platform::ResourcePath is the exe dir).

@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Cuts a release: bumps the version, builds, packs Roar-<version>.dmg, commits,
 # tags, pushes and publishes a GitHub release with the DMG attached.
+# Every release is a beta (README "Updates", scripts/promote-stable.sh): a GitHub pre-release, a sparkle:channel "beta" item in the Mac
+# feed (gh-pages appcast.xml) and the Windows beta feed. Only the weekly promotion
+# (.github/workflows/promote-stable.yml) makes one stable for everyone.
 # Usage: roar-ship <version> [notes]    e.g. roar-ship 0.1.1 "Cleans Outlook and Teams links"
 # roar-ship (hermit-kit roarrelease/) runs this script in daemon mode: it builds with an ad-hoc signature and hands
 # the app to roarreleased, which signs, notarizes and Sparkle-signs it as the macOS user roarrelease once Kes
@@ -50,10 +53,15 @@ git merge-base --is-ancestor origin/main HEAD || { echo "HEAD is not ahead of or
 # roarreleased signs only the tip of GitHub main, which it reads itself.
 [[ -z $DAEMON || "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] || { echo "release.sh: HEAD must be origin/main exactly (the release daemon signs only the tip of GitHub main)" >&2; exit 1; }
 git rev-parse -q --verify "refs/tags/$TAG" >/dev/null && { echo "$TAG already exists" >&2; exit 1; }
+# The Mac feed lives on the gh-pages branch (main only takes changes by PR; promote-stable.yml writes it with the
+# workflow token). main's appcast.xml is a copy kept for installs up to 1.43.11, which read main.
+git fetch -q origin gh-pages
+git cat-file -e origin/gh-pages:appcast.xml 2>/dev/null || { echo "release.sh: gh-pages has no appcast.xml" >&2; exit 1; }
 # One appcast item per version: a feed that already has this version means a rerun or a reused version.
 for f in appcast.xml appcast-intel.xml; do
   [[ -f $f ]] && grep -qF "<sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>" "$f" && { echo "release.sh: $f already has an item for $VERSION; not adding another" >&2; exit 1; }
 done
+git show origin/gh-pages:appcast.xml | grep -qF "<sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>" && { echo "release.sh: gh-pages appcast.xml already has an item for $VERSION; not adding another" >&2; exit 1; }
 # API-key notarization needs all three, checked before anything is edited or built.
 [[ -z ${ROAR_NOTARY_API_KEY:-} || ( -n ${ROAR_NOTARY_KEY_ID:-} && -n ${ROAR_NOTARY_ISSUER:-} && -f $ROAR_NOTARY_API_KEY ) ]] ||
   { echo "release.sh: ROAR_NOTARY_API_KEY needs ROAR_NOTARY_KEY_ID, ROAR_NOTARY_ISSUER and an existing key file" >&2; exit 1; }
@@ -170,21 +178,40 @@ for ARCH in "${ARCHES[@]}"; do
     # or from ROAR_SPARKLE_KEY_FILE where the keychain is out of reach (SSH).
     SIG="$(third_party/Sparkle/bin/sign_update ${ROAR_SPARKLE_KEY_FILE:+--ed-key-file "$ROAR_SPARKLE_KEY_FILE"} "$DMG")"   # sparkle:edSignature="..." length="..."
   fi
+  # Apple Silicon releases are beta items until promoted. Intel (frozen) keeps its own feed on main without channels.
+  CHAN=; [[ $ARCH == arm64 ]] && CHAN="
+      <sparkle:channel>beta</sparkle:channel>"
   ITEM="    <item>
       <title>$VERSION</title>
-      <pubDate>$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')</pubDate>
+      <pubDate>$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')</pubDate>$CHAN
       <sparkle:version>$BUILD</sparkle:version>
       <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
       <description><![CDATA[${NOTES//]]>/]]]]><![CDATA[>}]]></description>
       <enclosure url=\"https://github.com/roarbrowser/roar/releases/download/$TAG/Roar-$VERSION$SUFFIX.dmg\" type=\"application/octet-stream\" $SIG/>
     </item>"
-  [[ -f $FEED ]] || sed -n '1,/<channel>/p;/<\/channel>/,$p' appcast.xml | sed '/<item>/,/<\/item>/d' >"$FEED"
-  ITEM="$ITEM" perl -0pi -e 's|(\s*</channel>)|\n$ENV{ITEM}$1|' "$FEED"
+  if [[ $ARCH == arm64 ]]; then
+    # main's copy mirrors gh-pages (promotions included) plus this item; gh-pages gets the item after the release exists.
+    printf '%s\n' "$ITEM" >"$STAGE/item.xml"
+    git show "origin/gh-pages:appcast.xml" >appcast.xml
+    python3 scripts/appcast.py add appcast.xml "$STAGE/item.xml"
+  else
+    [[ -f $FEED ]] || sed -n '1,/<channel>/p;/<\/channel>/,$p' appcast.xml | sed '/<item>/,/<\/item>/d' >"$FEED"
+    ITEM="$ITEM" perl -0pi -e 's|(\s*</channel>)|\n$ENV{ITEM}$1|' "$FEED"
+  fi
   DMGS+=("$DMG") FEEDS+=("$FEED")
 done
-# The Homebrew cask (packaging/homebrew/roar.rb) pins this version and checksum.
-sed -i '' -E "s|^  version \"[^\"]*\"|  version \"$VERSION\"|; s|^  sha256 \"[^\"]*\"|  sha256 \"$SHA\"|" packaging/homebrew/roar.rb
+# The Homebrew cask (packaging/homebrew/roar.rb) pins the current stable release, never a beta: the promotion
+# workflow cannot write the tap, so each release catches the cask up with the newest promotion. Its checksum is
+# the DMG's GitHub asset digest.
+STABLE="$(python3 scripts/appcast.py stable appcast.xml | cut -d' ' -f1)"
+STABLE_SHA=
+[[ -z $STABLE ]] || STABLE_SHA="$(gh api "repos/roarbrowser/roar/releases/tags/v$STABLE" -q ".assets[] | select(.name == \"Roar-$STABLE.dmg\") | .digest" 2>/dev/null | sed 's/^sha256://' || true)"
+if [[ $STABLE_SHA =~ ^[0-9a-f]{64}$ ]]; then
+  sed -i '' -E "s|^  version \"[^\"]*\"|  version \"$STABLE\"|; s|^  sha256 \"[^\"]*\"|  sha256 \"$STABLE_SHA\"|" packaging/homebrew/roar.rb
+else
+  echo "release.sh: no checksum for stable ${STABLE:-(none)}; Homebrew cask left as is" >&2
+fi
 
 # Fetched before the release commit: a failed download used to leave a pushed appcast pointing at a missing DMG.
 # Corresponding source the notices point to: the pinned uBO Lite zip, and Roar's CEF patches plus GN args.
@@ -215,10 +242,12 @@ tar -tzf "$FFMPEG_SRC" >/dev/null
 git add "$PLIST" "${FEEDS[@]}" packaging/homebrew/roar.rb
 git commit -q -m "Release $VERSION"
 git tag "$TAG"
-# Tag and release first, appcast (main) last: Sparkle reads main/appcast.xml, so it must never point at a missing DMG.
+# Tag and release first, appcasts (gh-pages, then main) last: a feed must never point at a missing DMG.
 push -q "$TAG"
 
-BODY="Roar-$VERSION.dmg is for Apple Silicon Macs$([[ ${#DMGS[@]} -gt 1 ]] && echo ", Roar-$VERSION-intel.dmg for Intel Macs" || true). Open the DMG and drag Roar to Applications.
+BODY="Beta release: it reaches Roar's beta channel now and everyone else if it is picked for the weekly stable update.
+
+Roar-$VERSION.dmg is for Apple Silicon Macs$([[ ${#DMGS[@]} -gt 1 ]] && echo ", Roar-$VERSION-intel.dmg for Intel Macs" || true). Open the DMG and drag Roar to Applications.
 
 You only need the DMG. The other files are source code that Roar's open-source licenses require: FFmpeg (LGPL), uBlock Origin Lite (GPL) and Roar's Chromium/CEF patches."
 [[ $NOTARIZED == 1 ]] || BODY="$BODY
@@ -227,13 +256,31 @@ The app is not notarized. On first launch, open System Settings › Privacy & Se
 [[ -n "$NOTES" ]] && BODY="$NOTES
 
 $BODY"
-gh release create "$TAG" "${DMGS[@]}" "$UBOL_ZIP" "$UBOL_SRC" "$FFMPEG_SRC" "$STAGE/roar-cef-patches.tar.gz" --title "Roar $VERSION" --notes "$BODY"
+# A pre-release: the website and releases/latest offer only stable (promoted) releases.
+gh release create "$TAG" "${DMGS[@]}" "$UBOL_ZIP" "$UBOL_SRC" "$FFMPEG_SRC" "$STAGE/roar-cef-patches.tar.gz" --title "Roar $VERSION" --notes "$BODY" --prerelease
 # Older releases live on GitHub only; keep just this release's DMGs locally.
 find "$ROOT/build" -maxdepth 1 -name 'Roar-*.dmg' ! -name "Roar-$VERSION.dmg" ! -name "Roar-$VERSION-intel.dmg" -delete
+# The beta item into the live Mac feed on gh-pages. promote-stable.yml and windows.yml push there too, so fetch
+# fresh and retry on a race; appcast.py refuses a second item for this version, which makes a retry safe.
+FEED_OK=
+for _ in 1 2 3; do
+  rm -rf "$STAGE/pages"
+  git fetch -q origin gh-pages && git worktree add -q --detach "$STAGE/pages" FETCH_HEAD || break
+  if grep -qF "<sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>" "$STAGE/pages/appcast.xml" ||
+     { python3 scripts/appcast.py add "$STAGE/pages/appcast.xml" "$STAGE/item.xml" &&
+       git -C "$STAGE/pages" commit -qam "Mac appcast: $TAG (beta)" && (cd "$STAGE/pages" && push -q HEAD:gh-pages); }; then
+    FEED_OK=1
+  fi
+  git worktree remove --force "$STAGE/pages"
+  [[ -n $FEED_OK ]] && break
+  sleep 5
+done
+[[ -n $FEED_OK ]] || echo "release.sh: could not add $VERSION to gh-pages appcast.xml; add $STAGE/item.xml by hand" >&2
 push -q HEAD:main
-# The tap (roarbrowser/homebrew-tap, Casks/roar.rb) is what `brew install` reads.
+# The tap (roarbrowser/homebrew-tap, Casks/roar.rb) is what `brew install` reads; it follows stable (see above).
 TAP_SHA="$(gh api repos/roarbrowser/homebrew-tap/contents/Casks/roar.rb -q .sha)"
-gh api -X PUT repos/roarbrowser/homebrew-tap/contents/Casks/roar.rb -f message="roar $VERSION" \
+TAP_NOW="$(gh api -H 'Accept: application/vnd.github.raw' repos/roarbrowser/homebrew-tap/contents/Casks/roar.rb)"
+[[ "$TAP_NOW" == "$(cat packaging/homebrew/roar.rb)" ]] || gh api -X PUT repos/roarbrowser/homebrew-tap/contents/Casks/roar.rb -f message="roar ${STABLE:-$VERSION}" \
   -f content="$(base64 < packaging/homebrew/roar.rb)" -f sha="$TAP_SHA" \
   -f 'author[name]=roarbrowser' -f 'author[email]=342802191+roarbrowser@users.noreply.github.com' \
   -f 'committer[name]=roarbrowser' -f 'committer[email]=342802191+roarbrowser@users.noreply.github.com' >/dev/null

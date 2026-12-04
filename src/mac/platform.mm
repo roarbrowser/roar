@@ -107,6 +107,13 @@ static std::string g_menu_test_log;  // ROAR_KEY_TEST: "<key><1 if a menu item t
   const char* test = getenv("ROAR_SPARKLE_TEST");
   return feed && test && !strcmp(test, "1") ? @(feed) : nil;
 }
+// Release channels: every release goes into the feed as a sparkle:channel "beta" item, and the weekly
+// promotion (.github/workflows/promote-stable.yml) drops the channel from one, which makes it stable.
+// Sparkle offers items without a channel to everyone and "beta" ones only when this returns it.
+// Asked on every check, so the Settings switch applies from the next check.
+- (NSSet<NSString*>*)allowedChannelsForUpdater:(SPUUpdater*)updater {
+  return roar::State::Get().settings.beta_updates ? [NSSet setWithObject:@"beta"] : [NSSet set];
+}
 - (void)updater:(SPUUpdater*)updater didFindValidUpdate:(SUAppcastItem*)item {
   if (getenv("ROAR_SPARKLE_TEST")) fprintf(stderr, "sparkle: found update %s\n", item.displayVersionString.UTF8String);
   roar::Controller::Get()->Notice("update", std::string("Roar ") + (item.displayVersionString.UTF8String ?: "") + " is available", "Roar > Check for Updates installs it.");

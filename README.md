@@ -61,6 +61,8 @@ Needs macOS 13 or later on Apple Silicon. No Node.js.
 
 **Intel Macs:** Intel builds stopped at 1.7.3: [`Roar-1.7.3-intel.dmg`](https://github.com/roarbrowser/roar/releases/tag/v1.7.3). It doesn't get the newer features.
 
+**Updates:** Roar updates itself with one tested stable release a week (Mondays). For new builds most days, turn on **Settings > Advanced > Get beta updates**; turn it off to go back to the weekly release once it passes the build you have. Beta builds are the [pre-releases](https://github.com/roarbrowser/roar/releases). On Windows the switch applies the next time Roar starts.
+
 **Windows (unsigned preview, x64):** `Roar-windows-x64-setup.exe` or the portable `Roar-windows-x64.zip` from [Releases](https://github.com/roarbrowser/roar/releases/latest). It isn't code-signed yet, so SmartScreen warns before it runs. Windows uses stock CEF: no per-space agent blocking, no H.264, and agents stay off until you turn them on in Settings.
 
 More: [every agent integration and domain limits](docs/agents.md) · [all features, shortcuts and uninstall](docs/features.md)
@@ -82,7 +84,7 @@ The Browser Company [put Arc in maintenance mode in May 2025](https://browsercom
 Roar has no account and no server of its own. What it sends, in short:
 
 - **One anonymous install/update event (on by default).** So the project can tell new installs from updates, Roar sends one event to the project's self-hosted Umami (`analytics.rosslanemgmt.com`) when a new profile is set up and one after each update. It holds only the event name (`first_seen` or `update`), Roar's version, the system (`mac` or `windows`) and the chip type. No install id, no account, nothing about your browsing. The first one waits until you finish or close the welcome page, so you can turn it off first: Settings > Privacy, or the welcome page.
-- **Updates** come from GitHub (Sparkle reads `appcast.xml` from this repo), which sees your IP address like any download.
+- **Updates** come from GitHub (Sparkle reads `appcast.xml` from this repo's `gh-pages` branch), which sees your IP address like any download.
 - **Agents you connect** can see and act on pages in the spaces you allow, signed in as you, and what they read goes to their AI provider. Ghost tabs are hidden from them. On a Mac the agent port refuses clients without this launch's token.
 - **Search, AI providers you set up, Gmail/Outlook unread counts, the GitHub PR folder** and Chromium's own background services make their own requests.
 

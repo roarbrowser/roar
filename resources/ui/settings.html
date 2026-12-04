@@ -407,6 +407,7 @@ nav a.ai-nav.in { color: var(--ink); }
       <h3>Updates</h3>
       <div class="row"><label class="name" for="au-check">Check for updates automatically<small id="au-note">Once a day.</small></label><input type="checkbox" class="switch" id="au-check" data-set="autoUpdateChecks"></div>
       <div class="row"><label class="name" for="au-dl">Download and install updates automatically<small>Off: Roar asks first.</small></label><input type="checkbox" class="switch" id="au-dl" data-set="autoUpdateDownloads"></div>
+      <div class="row"><label class="name" for="au-beta">Get beta updates<small id="au-beta-note">New builds most days, before they reach everyone. Off: one tested update a week.</small></label><input type="checkbox" class="switch" id="au-beta" data-set="betaUpdates"></div>
       <div class="row"><span class="name">Check now</span><span class="end"><button class="btn" id="check-updates">Check for updates</button><button class="btn" id="diagnostics" title="Emails Roar's error log to support. No browsing history, web addresses, cookies or passwords.">Send diagnostics</button><button class="btn" id="update-chromium" title="Rebuilds Roar on the newest stable Chromium from its source checkout">Update Chromium</button></span></div>
       <h3>Automation</h3>
       <div class="row"><span class="name">CDP port<small>Agents and any CDP client connect on <code id="port">127.0.0.1:9222</code>.</small></span></div>
@@ -646,6 +647,7 @@ function apply(s) {
   $('au-check').disabled = !st.updaterOn;
   $('au-dl').disabled = !st.updaterOn || !st.autoUpdateChecks;
   $('au-note').textContent = st.updaterOn ? 'Once a day.' : 'Updates are off in test and headless instances.';
+  $('au-beta-note').textContent = 'New builds most days, before they reach everyone. Off: one tested update a week.' + (/Win/.test(navigator.platform) ? ' Applies the next time Roar starts.' : '');
   $('mode-note').textContent = st.agentHeadless
     ? 'Agents get a separate, hidden Roar with its own profile: none of your logins, nothing in this window.'
     : 'Agents open tabs here, signed in as you, so you can watch.';

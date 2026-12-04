@@ -499,9 +499,17 @@ void CopyText(const std::string& text) {
 }
 
 // WinSparkle reads the per-arch appcast the Windows workflow publishes; installers are EdDSA-signed.
+// WinSparkle has no Sparkle channels, so beta is a feed of its own (appcast-windows-<arch>-beta.xml,
+// every release) beside the stable one (promote-stable.yml, weekly). The feed is chosen at launch,
+// so Settings > Get beta updates applies the next time Roar starts.
 static bool g_updater = false;
 void StartUpdater() {
-  win_sparkle_set_appcast_url(ROAR_APPCAST);
+  // Runs right after CefInitialize, before State::Load, so read the switch straight from state.json (as CdpEnabled).
+  std::ifstream f(fs::path(W(State::Get().Dir() + "\\state.json")), std::ios::binary);
+  std::stringstream ss;
+  ss << f.rdbuf();
+  const bool beta = ss.str().find("\"betaUpdates\":true") != std::string::npos;
+  win_sparkle_set_appcast_url(beta ? ROAR_APPCAST_BETA : ROAR_APPCAST);
   win_sparkle_set_eddsa_public_key("Aq+mNcx5Q/rWGnDgBcZdJ+EzlYG9SzkJ0fI0FzULLSQ=");
   win_sparkle_set_app_details(L"Roar", L"Roar", ROAR_VERSION);
   win_sparkle_set_app_build_version(ROAR_BUILD);
