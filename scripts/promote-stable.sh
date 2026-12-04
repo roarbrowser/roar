@@ -32,7 +32,7 @@ git worktree add -q --detach "$WORK/pages" FETCH_HEAD
 FEED="$WORK/pages/appcast.xml"
 [[ -f $FEED ]] || { echo "promote-stable.sh: gh-pages has no appcast.xml" >&2; exit 1; }
 
-read -r S_VER S_BUILD < <(python3 scripts/appcast.py stable "$FEED"; echo)
+read -r S_VER S_BUILD <<<"$(python3 scripts/appcast.py stable "$FEED")"
 S_BUILD="${S_BUILD:-0}"
 say "Current stable: ${S_VER:-none} (build $S_BUILD)"
 
