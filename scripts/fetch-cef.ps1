@@ -6,8 +6,8 @@ $ErrorActionPreference = 'Stop'
 # Windows PowerShell's progress bar slows Invoke-WebRequest on big files to a crawl (a 50-minute hang in CI).
 $ProgressPreference = 'SilentlyContinue'
 $Root = if ($env:ROAR_ROOT) { $env:ROAR_ROOT } else { Split-Path -Parent $PSScriptRoot }
-$Version = 'cef_binary_158.0.6+g23f1736+chromium-158.0.8127.89'
-$Sha1 = @{ windows64 = '2abb78fcd3b07ea0fb2014e3867a0902f19f1731'; windowsarm64 = '59bd106c079ab46137d9e7b2ae0fe25181044e49' }  # From the CDN's .sha1 file.
+$Version = 'cef_binary_158.0.7+g8900448+chromium-158.0.8127.108'
+$Sha1 = @{ windows64 = '2b5634cb982bdac9463a161e009240fcb2601726'; windowsarm64 = '070e9ff0131b1e973848aebaccf9711ce5491b08' }  # From the CDN's .sha1 file.
 $Name = "${Version}_${Arch}_minimal"
 $Dest = Join-Path $Root 'third_party'
 if (Test-Path (Join-Path $Dest 'cef')) { Write-Host "CEF already at $Dest\cef"; exit 0 }

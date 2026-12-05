@@ -4,9 +4,9 @@
 #include <string>
 #include <vector>
 
-namespace roar {
+#include "ascii_lower.h"
 
-std::string Lower(std::string s);  // ASCII.
+namespace roar {
 
 // Returns the link a wrapped one really points at, or `url` unchanged:
 //  - Safe Links (`*.safelinks.protection.outlook.com/?url=...`) and Teams'

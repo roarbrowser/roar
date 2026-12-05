@@ -7,12 +7,9 @@
 #include <string>
 #include <utility>
 
-namespace roar {
+#include "ascii_lower.h"
 
-inline std::string Lower(std::string s) {
-  std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-  return s;
-}
+namespace roar {
 
 // The host of an http(s) URL, lowercased, without userinfo, port or a trailing dot; "" for anything else.
 inline std::string HostOfUrl(const std::string& url) {

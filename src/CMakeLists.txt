@@ -16,6 +16,7 @@ set(ROAR_SRCS
   library.cc library.h
   ext_copy.h
   ext_paths.h
+  ascii_lower.h
   link_clean.cc link_clean.h
   site_forget.h
   state.cc state.h
