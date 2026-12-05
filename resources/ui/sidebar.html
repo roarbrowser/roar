@@ -1295,9 +1295,11 @@ async function siteMenu() {
   showCtx(`<div class="head">${esc(host)}</div>
     ${t.ghost ? '' : item('popups', pop?.allowed, 'Allow pop-ups', `Pop-ups from ${host} open without being blocked`, !pop)}
     ${t.ghost ? '' : item('adblock', ab?.excluded, 'Turn off blocking for this site', ab ? `Ads and trackers won't be blocked on ${ab.site || host}. Reloads the page` : ab === undefined ? 'Still checking the ad blocker; try again in a moment' : 'The ad blocker isn\'t running', !ab)}
-    ${tw ? tweaksItems(tw, t.ghost) : t.ghost ? '<div class="head">No site tweaks in this ghost session</div>' : ''}`,
+    ${tw ? tweaksItems(tw, t.ghost) : t.ghost ? '<div class="head">No site tweaks in this ghost session</div>' : ''}
+    ${t.ghost ? '' : `<hr><button data-act="forget" title="Delete history, cookies and site data for ${esc(host)} and its subdomains in this space">Forget this site…</button>`}`,
     { clientX: r.left, clientY: r.bottom + 4 }, (act, d) => {
       if (act === 'popups') ask({ cmd: 'tab.popups', id: t.id, what: 'toggle' });
+      else if (act === 'forget') ask({ cmd: 'site.forget', host: hostOf(t.url) });
       else if (act === 'adblock') ask({ cmd: 'tab.adblock', id: t.id, what: 'toggle' });
       // A ghost copy's styles run only as each page loads, so a ghost tab reloads for them too.
       else if (act === 'tweak') ask({ cmd: 'tab.tweaks', id: t.id, what: 'toggle', arg: d.id, reload: d.kind === 'script' || !!t.ghost });

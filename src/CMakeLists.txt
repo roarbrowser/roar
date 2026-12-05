@@ -17,6 +17,7 @@ set(ROAR_SRCS
   ext_copy.h
   ext_paths.h
   link_clean.cc link_clean.h
+  site_forget.h
   state.cc state.h
   platform.h
   )

@@ -18,6 +18,7 @@
 #include "key_passthrough.h"
 #include "install_ping.h"
 #include "link_clean.h"
+#include "site_forget.h"
 #include "space_color.h"
 #include "space_rules.h"
 #include "model_chat.h"
@@ -3346,6 +3347,117 @@ void Controller::SetCdp(bool on) {
   PushSidebar();
 }
 
+void Controller::ForgetSiteMenu(const std::string& host) {
+  std::string site = SiteOf(host);
+  if (site.empty()) return;
+  platform::PopupMenu({"-Forget " + site + " and its subdomains in this space", "History and Saved Page Text",
+                       "Cookies and Site Data", "Everything"}, [site](int i) {
+    static const char* kWhat[] = {"", "history", "data", "all"};
+    if (i >= 1 && i <= 3) Controller::Get()->RunCommand(std::string("forgetSite:") + kWhat[i] + ":" + site);
+  });
+}
+
+// history: the site's history, saved page text and Recently Closed tabs in the space. data: its cookies and storage
+// in the space's profile (ClearSiteStorage) and Roar's zoom for its hosts (zoom is kept per host, not per space).
+void Controller::ForgetSite(int space, const std::string& host, bool history, bool data) {
+  std::string site = SiteOf(host);
+  if (site.empty() || space == kGhostContext || (!history && !data)) return;
+  State& state = State::Get();
+  // Every origin of the site the space has seen (port included: storage is keyed by exact origin), plus http and
+  // https of the site and www, for the storage step; collected before history goes.
+  std::set<std::string> hosts;
+  auto both = [&](const std::string& h) { hosts.insert("https://" + h), hosts.insert("http://" + h); };
+  auto seen = [&](const std::string& url) { hosts.insert(OriginOfUrl(url)); both(HostOfUrl(url)); };
+  both(site), both("www." + site);
+  auto mine = [&](const std::string& key) {
+    auto [s, url] = KeyParts(key);
+    return s == space && UrlOnSite(url, site);
+  };
+  for (const auto& kv : state.history) if (mine(kv.first)) seen(KeyParts(kv.first).second);
+  for (const auto& kv : state.pages) if (mine(kv.first)) seen(KeyParts(kv.first).second);
+  for (const auto& t : tabs_) if (!t.ghost && t.space == space && UrlOnSite(t.url, site)) seen(t.url);
+  if (history) {
+    std::erase_if(state.history, [&](const auto& kv) { return mine(kv.first); });
+    std::erase_if(state.pages, [&](const auto& kv) { return mine(kv.first); });
+    std::erase_if(state.archive, [&](const ArchivedTab& a) { return a.space == space && a.kind.empty() && UrlOnSite(a.url, site); });
+    state.SaveHistory();
+    state.SavePages();
+  }
+  if (data) {
+    std::erase_if(state.zoom, [&](const auto& kv) { return OnSite(kv.first, site); });
+    auto ctx = space == 0 ? CefRequestContext::GetGlobalContext() : ContextFor(space);
+    auto cookies = ctx ? ctx->GetCookieManager(nullptr) : nullptr;
+    // Deletes the site's cookies and notes their hosts; CEF lets the visitor go once the walk ends, and then
+    // the storage step runs with every host found.
+    class Visitor : public CefCookieVisitor {
+     public:
+      Visitor(int space, std::string site, std::set<std::string> hosts) : space_(space), site_(std::move(site)), hosts_(std::move(hosts)) {}
+      ~Visitor() override {
+        CefPostTask(TID_UI, base::BindOnce([](int space, std::set<std::string> hosts) {
+          Controller::Get()->ClearSiteStorage(space, std::move(hosts));
+        }, space_, std::move(hosts_)));
+      }
+      bool Visit(const CefCookie& cookie, int, int, bool& remove) override {
+        std::string domain = CefString(&cookie.domain).ToString();
+        remove = OnSite(domain, site_);
+        if (remove) {
+          std::string h = Lower(domain[0] == '.' ? domain.substr(1) : domain);
+          hosts_.insert("https://" + h), hosts_.insert("http://" + h);
+        }
+        return true;
+      }
+     private:
+      int space_;
+      std::string site_;
+      std::set<std::string> hosts_;
+      IMPLEMENT_REFCOUNTING(Visitor);
+    };
+    if (!cookies || !cookies->VisitAllCookies(new Visitor(space, site, hosts))) ClearSiteStorage(space, hosts);
+  }
+  state.Save();
+  PushSidebar();
+  // Open pages on the site reload once the deletions land, so they show the signed-out state.
+  CefPostDelayedTask(TID_UI, base::BindOnce([](int space, std::string site) {
+    auto* c = Controller::Get();
+    for (auto& t : c->tabs_)
+      if (!t.ghost && t.space == space && UrlOnSite(t.url, site) && t.view && t.view->GetBrowser())
+        c->ReloadBrowser(t.view->GetBrowser(), true);
+  }, space, site), 800);
+  ShowHint(history && data ? "Forgot " + site + " in this space"
+           : history       ? "Forgot " + site + "'s history in this space"
+                           : "Deleted " + site + "'s cookies and site data in this space");
+}
+
+// The site's storage in the space's profile, per origin (`hosts` holds origins): local storage, IndexedDB,
+// Cache Storage, service workers, file systems and the rest of Storage.clearDataForOrigin's "all". DevTools needs
+// a browser in that profile: any loaded tab of the space, else a background blank tab opened for it and closed.
+void Controller::ClearSiteStorage(int space, std::set<std::string> hosts, int tries, int temp_tab) {
+  CefRefPtr<CefBrowser> b;
+  for (auto& t : tabs_)
+    if (!t.ghost && t.space == space && t.view && t.view->GetBrowser()) { b = t.view->GetBrowser(); break; }
+  if (!b && tries < 20) {
+    if (!temp_tab) temp_tab = NewTab("about:blank", false, false, 0, space);
+    CefPostDelayedTask(TID_UI, base::BindOnce([](int space, std::set<std::string> hosts, int tries, int temp) {
+      Controller::Get()->ClearSiteStorage(space, std::move(hosts), tries + 1, temp);
+    }, space, std::move(hosts), tries, temp_tab), 250);
+    return;
+  }
+  if (b) {
+    for (const auto& origin : hosts) {
+      if (origin.empty() || origin.ends_with("://")) continue;
+      auto params = CefDictionaryValue::Create();
+      params->SetString("origin", origin);
+      params->SetString("storageTypes", "all");
+      b->GetHost()->ExecuteDevToolsMethod(0, "Storage.clearDataForOrigin", params);
+    }
+  }
+  if (temp_tab) {
+    CefPostDelayedTask(TID_UI, base::BindOnce([](int id) {
+      if (Controller::Get()->FindTab(id)) Controller::Get()->CloseTab(id, Controller::Close::kDrop);
+    }, temp_tab), 1500);
+  }
+}
+
 void Controller::ReloadSpace(int space) {
   for (auto& t : tabs_)
     if (!t.ghost && t.space == space && t.view && t.view->GetBrowser()) ReloadBrowser(t.view->GetBrowser(), false);
@@ -4758,6 +4870,21 @@ void Controller::RunCommand(const std::string& id) {
       Controller::Get()->ReloadSpace(space);
     }, space), 500);
     ShowHint("Signed out of Outlook in this space");
+  }
+  else if (id == "forgetSite") {
+    // Forget this site (Roar menu, command bar): the active tab's site, after a native menu of what to forget.
+    Tab* t = ActiveTab();
+    std::string host = t && !t->ghost ? HostOfUrl(t->url) : "";
+    if (host.empty()) return ShowHint(t && t->ghost ? "Ghost tabs leave nothing behind to forget" : "Open a website to forget it");
+    ForgetSiteMenu(host);
+  }
+  else if (StartsWith(id, "forgetSite:")) {
+    // forgetSite:<history|data|all>:<host>, in the active space.
+    std::string rest = id.substr(11);
+    size_t colon = rest.find(':');
+    if (colon == std::string::npos) return;
+    std::string what = rest.substr(0, colon);
+    ForgetSite(State::Get().active_space, rest.substr(colon + 1), what != "data", what != "history");
   }
   else if (id == "forgetPages") {
     State::Get().pages.clear();
@@ -7229,6 +7356,14 @@ bool Controller::HandleQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> 
     // The page asks for more as it shows older days.
     int limit = msg->HasKey("limit") ? msg->GetInt("limit") : 500;
     callback->Success(HistoryJson(msg->GetString("q"), static_cast<size_t>(std::clamp(limit, 1, 20000))));
+  } else if (cmd == "site.forget") {
+    // A page's Forget this site (address bar site menu, History's site groups): asks what to forget in a native
+    // menu, unless the page names it (what: history, data or all) or a test skips the confirm.
+    std::string host = msg->GetString("host");
+    std::string what = msg->HasKey("what") ? msg->GetString("what").ToString() : "";
+    if (what.empty() && !std::getenv("ROAR_SKIP_CONFIRM")) ForgetSiteMenu(host);
+    else ForgetSite(State::Get().active_space, host, what != "data", what != "history");
+    callback->Success("");
   } else if (cmd == "history.remove") {
     State& state = State::Get();
     state.history.erase(SpaceKey(state.active_space, msg->GetString("url")));

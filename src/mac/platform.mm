@@ -364,6 +364,7 @@ static std::string g_menu_test_log;  // ROAR_KEY_TEST: "<key><1 if a menu item t
   [menu addItem:[NSMenuItem separatorItem]];
   add(menu, @"Clear History in This Space", @"clearHistory", nil);
   add(menu, @"Clear Cookies in This Space", @"clearCookies", nil);
+  add(menu, @"Forget This Site…", @"forgetSite", nil);
 }
 // Rebuilds the Extensions menu from the active space's profile each time it opens.
 - (void)menuNeedsUpdate:(NSMenu*)menu {

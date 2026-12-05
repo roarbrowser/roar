@@ -346,6 +346,10 @@ class Controller {
   // profile (a ghost tab's popup, say) counts as ghost.
   bool IsGhostBrowser(CefRefPtr<CefBrowser> browser);
   void ReloadSpace(int space);
+  // Forget this site: host's registrable domain and every subdomain, in one space (never the ghost session).
+  void ForgetSiteMenu(const std::string& host);
+  void ForgetSite(int space, const std::string& host, bool history, bool data);
+  void ClearSiteStorage(int space, std::set<std::string> hosts, int tries = 0, int temp_tab = 0);
   void Relayout();
   void ApplySidebarWidth();
   void PollDriven();

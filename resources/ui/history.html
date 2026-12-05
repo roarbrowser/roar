@@ -41,7 +41,11 @@ input:focus { outline: 2px solid var(--mane); outline-offset: -1px; }
 .sitehead .host { padding: 2px 4px; border-radius: 5px; font: inherit; color: inherit; }
 .sitehead .host:hover { background: var(--rule); }
 .grouped .entry .host { display: none; }
-.sitehead span:last-child { color: var(--ink-3); font-weight: 500; font-size: 12px; }
+.sitehead .forget { margin-left: auto; padding: 2px 8px; border-radius: 5px; color: var(--ink-3); font: 500 12px var(--ui); opacity: 0; }
+.sitehead:hover .forget, .sitehead .forget:focus-visible { opacity: 1; }
+.sitehead .forget:hover { background: var(--rule); color: var(--ink); }
+.site .forget { width: auto; padding: 0 6px; font: 600 11.5px var(--ui); }
+.sitehead span.n { color: var(--ink-3); font-weight: 500; font-size: 12px; }
 .grouped .entry { padding-left: 22px; }
 .entry { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 6px; border-radius: 7px; }
 .entry:hover, .entry.sel { background: var(--hover); }
@@ -88,7 +92,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--mane); outline-
     <div class="find">
       <input id="q" type="search" autocomplete="off" placeholder="Search titles and addresses" aria-label="Search history">
       <button class="group-toggle" id="group" aria-pressed="false" title="Group each day's pages by site">Group by site</button>
-      <span class="site" id="site"><span id="site-name"></span><button id="site-clear" aria-label="Show every site" title="Show every site"><svg viewBox="0 0 12 12" width="9" height="9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m3 3 6 6M9 3l-6 6"/></svg></button></span>
+      <span class="site" id="site"><span id="site-name"></span><button class="forget" id="site-forget" title="Delete history, cookies and site data for this site and its subdomains">Forget…</button><button id="site-clear" aria-label="Show every site" title="Show every site"><svg viewBox="0 0 12 12" width="9" height="9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m3 3 6 6M9 3l-6 6"/></svg></button></span>
       <div class="bulk" id="bulk"><span class="count" id="bulk-count"></span><button class="primary" id="bulk-open">Open in new tabs</button><button id="bulk-remove">Remove</button><button id="bulk-clear">Clear</button></div>
       <div class="keys"><kbd>/</kbd> search · <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>↩</kbd> open · <kbd>⌘↩</kbd> new tab · <kbd>⌫</kbd> remove · <kbd>space</kbd> select · shift-click selects a range · click a site to see only it · <kbd>g</kbd> group by site</div>
     </div>
@@ -183,7 +187,7 @@ async function load() {
   $('list').innerHTML = days.map((d) =>
     `<section data-day-list="${d.key}"><div class="day" id="d-${d.key}">${esc(dayLabel(d.when))}<span>${d.entries.length} page${d.entries.length === 1 ? '' : 's'}</span></div>` +
     (grouped ? bySite(d.entries).map(([host, list]) =>
-      `<div class="sitehead"><span class="fav">${esc((host[0] || '•').toUpperCase())}</span><button class="host" data-site="${esc(host)}" title="Show only ${esc(host)}">${esc(host || 'Other')}</button><span>${list.length}</span></div>` +
+      `<div class="sitehead"><span class="fav">${esc((host[0] || '•').toUpperCase())}</span><button class="host" data-site="${esc(host)}" title="Show only ${esc(host)}">${esc(host || 'Other')}</button><span class="n">${list.length}</span>${host ? `<button class="forget" data-forget="${esc(host)}" title="Delete history, cookies and site data for this site and its subdomains">Forget…</button>` : ''}</div>` +
       list.map(entry).join('')).join('') : d.entries.map(entry).join('')) + '</section>').join('') +
     (more ? '<button class="older" data-older>Show older days</button>' : '') ||
     `<div class="empty">${$('q').value || site ? 'Nothing matches. Try fewer words or clear the site filter.' : 'No history in this space yet. Pages you visit show up here.'}</div>`;
@@ -222,10 +226,18 @@ $('group').onclick = () => {
   sel = -1;
   load();
 };
+// Forget this site: Roar asks what to forget in a native menu; the list reloads when this page has focus again.
+const forget = (host) => {
+  ask({ cmd: 'site.forget', host });
+  addEventListener('focus', () => setTimeout(load, 300), { once: true });
+};
+$('site-forget').onclick = () => forget(site);
 $('site-clear').onclick = () => { site = ''; limit = PAGE; sel = -1; load(); };
 document.addEventListener('click', async (e) => {
   const box = e.target.closest('.pick');
   if (box) { e.preventDefault(); return pick(rows().indexOf(box.closest('.entry')), e.shiftKey); }
+  const fg = e.target.closest('[data-forget]');
+  if (fg) return forget(fg.dataset.forget);
   const rm = e.target.closest('[data-remove]');
   if (rm) { await ask({ cmd: 'history.remove', url: rm.dataset.remove }); return load(); }
   const s = e.target.closest('[data-site]');
