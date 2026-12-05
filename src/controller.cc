@@ -2868,8 +2868,10 @@ bool Controller::IsUiBrowser(CefRefPtr<CefBrowser> browser) const {
 void Controller::ShowCommandBar(bool new_tab, bool ghost) {
   if (!command_window_) return;
   command_new_tab_ = new_tab;
-  // While any ghost tab is open, a new tab is a ghost too.
-  command_ghost_ = new_tab && (ghost || std::any_of(tabs_.begin(), tabs_.end(), [](const Tab& t) { return t.ghost; }));
+  // A new tab is a ghost when asked for one (New Ghost Tab) or when opened from a ghost tab; from a normal tab
+  // it is normal even while ghost tabs are open elsewhere. The bar's Ghost chip (commandbar.ghost) flips it.
+  Tab* from = ActiveTab();
+  command_ghost_ = new_tab && (ghost || (from && from->ghost));
   command_visible_ = true;
   Relayout();
   std::string url;
@@ -6301,6 +6303,10 @@ bool Controller::HandleQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> 
     command_height_ = std::clamp(int_arg("height"), 60, kCommandBarHeight);
     Relayout();
     callback->Success("");
+  } else if (cmd == "commandbar.ghost") {
+    // The new-tab bar's Ghost chip: makes the tab it will open a ghost or a normal one.
+    command_ghost_ = command_new_tab_ && msg->GetBool("on");
+    callback->Success(command_ghost_ ? "true" : "false");
   } else if (cmd == "commandbar.hide") {
     HideCommandBar();
     callback->Success("");
