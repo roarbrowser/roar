@@ -3376,6 +3376,36 @@ void Controller::ForgetSite(int space, const std::string& host, bool history, bo
   for (const auto& kv : state.history) if (mine(kv.first)) seen(KeyParts(kv.first).second);
   for (const auto& kv : state.pages) if (mine(kv.first)) seen(KeyParts(kv.first).second);
   for (const auto& t : tabs_) if (!t.ghost && t.space == space && UrlOnSite(t.url, site)) seen(t.url);
+  // Forgetting history closes the site's tabs in the space first, without a trace (no Recently Closed entry), so
+  // no reload or late title, visit or page-text write can file the site again after the erase below. A pinned
+  // tab keeps its pin: it comes back unloaded at its pinned address (its next load is the person's choice).
+  int closed = 0;
+  if (history) {
+    struct Pin { size_t index; Tab tab; };
+    std::vector<Pin> pins;
+    std::vector<int> ids;
+    int active = win_ ? win_->active_id : 0;
+    for (size_t i = 0; i < tabs_.size(); ++i) {
+      const Tab& t = tabs_[i];
+      if (t.ghost || t.space != space || !UrlOnSite(t.url, site)) continue;
+      if (t.pinned && !t.home_url.empty()) pins.push_back({i, t});
+      ids.push_back(t.id);
+    }
+    // The active tab last, so its neighbours don't each wake just to be closed.
+    std::stable_partition(ids.begin(), ids.end(), [&](int id) { return id != active; });
+    for (int id : ids) CloseTab(id, Close::kDrop);
+    closed = static_cast<int>(ids.size());
+    for (const Pin& p : pins) {
+      int id = NewTab(p.tab.home_url, false, true, p.tab.last_active, space);
+      auto it = std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return t.id == id; });
+      if (it == tabs_.end()) continue;
+      Tab pin = *it;
+      pin.win = p.tab.win, pin.icon = p.tab.icon, pin.name = p.tab.name;
+      if (UrlOnSite(p.tab.home_url, site)) pin.title = p.tab.title, pin.favicon = p.tab.favicon;
+      tabs_.erase(it);
+      tabs_.insert(tabs_.begin() + std::min(p.index, tabs_.size()), pin);
+    }
+  }
   if (history) {
     std::erase_if(state.history, [&](const auto& kv) { return mine(kv.first); });
     std::erase_if(state.pages, [&](const auto& kv) { return mine(kv.first); });
@@ -3414,17 +3444,21 @@ void Controller::ForgetSite(int space, const std::string& host, bool history, bo
     };
     if (!cookies || !cookies->VisitAllCookies(new Visitor(space, site, hosts))) ClearSiteStorage(space, hosts);
   }
-  state.Save();
+  SaveNow();  // The session too: a restore must not bring a closed tab back.
   PushSidebar();
-  // Open pages on the site reload once the deletions land, so they show the signed-out state.
-  CefPostDelayedTask(TID_UI, base::BindOnce([](int space, std::string site) {
-    auto* c = Controller::Get();
-    for (auto& t : c->tabs_)
-      if (!t.ghost && t.space == space && UrlOnSite(t.url, site) && t.view && t.view->GetBrowser())
-        c->ReloadBrowser(t.view->GetBrowser(), true);
-  }, space, site), 800);
-  ShowHint(history && data ? "Forgot " + site + " in this space"
-           : history       ? "Forgot " + site + "'s history in this space"
+  // Cookies and site data only: open pages on the site reload once the deletions land, so they show the
+  // signed-out state (history was kept, so the reload's visit is no trace). Forgetting history closed them.
+  if (!history) {
+    CefPostDelayedTask(TID_UI, base::BindOnce([](int space, std::string site) {
+      auto* c = Controller::Get();
+      for (auto& t : c->tabs_)
+        if (!t.ghost && t.space == space && UrlOnSite(t.url, site) && t.view && t.view->GetBrowser())
+          c->ReloadBrowser(t.view->GetBrowser(), true);
+    }, space, site), 800);
+  }
+  std::string tabs = closed == 0 ? "" : closed == 1 ? " and closed 1 tab" : " and closed " + std::to_string(closed) + " tabs";
+  ShowHint(history && data ? "Forgot " + site + " in this space" + tabs
+           : history       ? "Forgot " + site + "'s history in this space" + tabs
                            : "Deleted " + site + "'s cookies and site data in this space");
 }
 

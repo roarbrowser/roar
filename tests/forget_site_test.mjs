@@ -67,6 +67,36 @@ try {
   check(!h.includes('site.test:'), 'all: history is gone');
   { const v = await seen('www.site.test'); check(v === 'c:none|ls:none', `all: cookies and local storage are gone (${v})`); }
   { const v = await seen('other.test'); check(v === 'c:d=1,h=1|ls:v' && (await history()).includes('other.test:'), `all: another site keeps everything (${v})`); }
+
+  // Open tabs: forgetting history closes the site's tabs in the space (subdomains too) without a reload, so
+  // nothing files the site again: no history, no Recently Closed entry. A pinned tab keeps its pin, unloaded.
+  const state = async () => (await sidebar(`ask({cmd:'state'})`)) || {};
+  const onSite = (u) => /site\.test:/.test(u || '');
+  await visit(url('www.site.test', '/live1'));
+  await visit(url('app.site.test', '/live2'));
+  await visit(url('www.site.test', '/pin'));
+  { const t = (await tabs()).find((x) => x.url.endsWith('/pin')); await sidebar(`ask({cmd:'tab.pin',id:${t.id},pinned:true})`); }
+  await visit(url('other.test', '/live3'));
+  await sleep(2000);
+  check((await history()).includes('www.site.test:'), 'open tabs: the site is in history before forgetting');
+  await forget('site.test', 'history');
+  await sleep(4000);
+  {
+    const ts = await tabs();
+    const live = ts.filter((x) => onSite(x.url) && !x.pinned);
+    check(live.length === 0, `open tabs: the site's tabs are closed, subdomains too (${live.length} left)`);
+    const pin = ts.filter((x) => onSite(x.url) && x.pinned);
+    check(pin.length === 1 && !pin[0].loading, `open tabs: the pinned tab keeps its pin (${pin.length})`);
+    check(ts.some((x) => x.url.includes('other.test') && x.url.endsWith('/live3')), 'open tabs: another site\'s tab stays open');
+  }
+  h = await history();
+  check(!h.includes('site.test:'), `open tabs: history has no entry for the site a few seconds later`);
+  check(h.includes('other.test:'), 'open tabs: another site stays in history');
+  {
+    const a = (await state()).archive || [];
+    const hits = JSON.stringify(a).match(/site\.test:/g) || [];
+    check(hits.length === 0, `open tabs: Recently Closed has no entry for the site (${hits.length})`);
+  }
 } finally {
   await r.stop();
   web.close();
