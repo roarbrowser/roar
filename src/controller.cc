@@ -3657,7 +3657,7 @@ void Controller::InstallPing() {
     return;
   }
   ping_busy_ = true;
-  std::string body = InstallPingBody(due, version, InstallPingOs(), InstallPingArch());
+  std::string body = InstallPingBody(due, version, InstallPingOs(), InstallPingArch(), platform::OwnerDevice());
   auto http = CefRequest::Create();
   http->SetURL(testing ? test : kInstallPingUrl);
   // No UR_FLAG_ALLOW_STORED_CREDENTIALS: no cookies go with it and none are kept.

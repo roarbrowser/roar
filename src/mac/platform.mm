@@ -748,6 +748,10 @@ bool Headless() {
   return false;
 }
 
+bool OwnerDevice() {
+  return [NSUserDefaults.standardUserDefaults boolForKey:@"ownerDevice"];
+}
+
 void InstallStatusItem() {
   static NSStatusItem* item = nil;
   if (item) return;

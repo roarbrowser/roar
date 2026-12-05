@@ -62,12 +62,15 @@ inline std::string InstallPingQuote(const std::string& s) {
 }
 
 // The Umami /api/send body: the event name plus version, os and arch (and from, for an update).
+// |owner|: the device's owner marked it (Mac user default ownerDevice, platform::OwnerDevice), so the
+// project's own counts can leave it out; adds "owner": true and nothing else. Never set on Windows.
 // No language, screen, referrer, title or page address.
 inline std::string InstallPingBody(const PingDue& due, const std::string& version, const std::string& os,
-                                   const std::string& arch) {
+                                   const std::string& arch, bool owner = false) {
   std::string data = "{\"version\":" + InstallPingQuote(version) + ",\"os\":" + InstallPingQuote(os) +
                      ",\"arch\":" + InstallPingQuote(arch);
   if (due.name == "update") data += ",\"from\":" + InstallPingQuote(due.from);
+  if (owner) data += ",\"owner\":true";
   data += "}";
   return std::string("{\"type\":\"event\",\"payload\":{\"website\":") + InstallPingQuote(kInstallPingSite) +
          ",\"hostname\":" + InstallPingQuote(kInstallPingHost) + ",\"url\":\"/app\",\"name\":" +

@@ -43,6 +43,10 @@ void InstallMenu();
 // Launched with --headless: Roar runs hidden with a menu bar icon instead of a
 // Dock icon. Chrome's own headless mode has no window to bring forward later.
 bool Headless();
+// Mac: the boolean user default ownerDevice in Roar's own domain (`defaults write com.roarbrowser.roar
+// ownerDevice -bool YES`), set by the project's owner on their own Macs so install counting tags them
+// (install_ping.h). Windows: always false.
+bool OwnerDevice();
 void InstallStatusItem();
 // Mac: veils every window (transparent, click-through, still painting) until Show Roar.
 void HideApp();

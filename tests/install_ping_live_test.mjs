@@ -2,7 +2,9 @@
 // Umami: nothing while the welcome page is up, first_seen once it's done (only name, version, os and arch;
 // no cookies), nothing on a relaunch, update after a version change (and from "unknown" for a profile
 // from before counting), nothing while the switch is off and no backfill after, retry after a 5xx.
+// "owner": true rides along exactly when this Mac's user default ownerDevice is set (read, never changed here).
 // Usage: node tests/install_ping_live_test.mjs <Roar binary>   (scripts/test-install-ping-live.sh)
+import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,6 +14,12 @@ import { launch, sleep, until } from './lib/cdp-probe.mjs';
 const [bin] = process.argv.slice(2);
 if (!bin) { console.error('usage: install_ping_live_test.mjs <Roar binary>'); process.exit(2); }
 let failed = 0;
+// Whether this Mac is marked as the owner's (platform::OwnerDevice); Windows never is.
+const owner = (() => {
+  if (process.platform !== 'darwin') return false;
+  try { return execFileSync('defaults', ['read', 'com.roarbrowser.roar', 'ownerDevice'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() === '1'; } catch { return false; }
+})();
+const dataKeys = (extra) => JSON.stringify([...extra, ...(owner ? ['owner'] : [])].sort());
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++; };
 
 // The fake Umami: records each POST; `status` is what it answers.
@@ -64,7 +72,8 @@ try {
     check(/^\d+\.\d+\.\d+$/.test(version), `with the version (${version})`);
     check(['mac', 'windows'].includes(p.data?.os) && ['arm64', 'x64'].includes(p.data?.arch), `os and arch (${p.data?.os}, ${p.data?.arch})`);
     check(JSON.stringify(Object.keys(p).sort()) === JSON.stringify(['data', 'hostname', 'name', 'url', 'website']), `no other fields (${Object.keys(p)})`);
-    check(JSON.stringify(Object.keys(p.data || {}).sort()) === JSON.stringify(['arch', 'os', 'version']), 'data holds only version, os and arch');
+    check(JSON.stringify(Object.keys(p.data || {}).sort()) === dataKeys(['arch', 'os', 'version']), `data holds only version, os and arch${owner ? ' and owner' : ''}`);
+    check(owner ? p.data?.owner === true : !('owner' in (p.data || {})), owner ? 'this Mac is marked: owner is true' : 'this Mac is not marked: no owner field');
     check(p.hostname === 'app.roarbrowser.app' && /^[0-9a-f-]{36}$/.test(p.website || ''), 'the Roar site id with the app hostname');
     check(!e?.cookie, 'no cookies sent');
     check(!/Headless/i.test(e?.ua || ''), 'a browser user agent Umami accepts');
@@ -85,6 +94,8 @@ try {
   const up = got[0]?.json?.payload;
   check(got.length === 1 && up?.name === 'update' && up?.data?.from === '1.0.0' && up?.data?.version === version, 'a new version sends one update with from');
   check(saved(fresh).pingVersion === version, 'and notes the new version');
+  check(JSON.stringify(Object.keys(up?.data || {}).sort()) === dataKeys(['arch', 'from', 'os', 'version']) && (owner ? up?.data?.owner === true : !('owner' in (up?.data || {}))),
+        `the update carries owner only when this Mac is marked (${owner})`);
 
   // A profile from before install counting (no pingVersion key): an update from "unknown".
   const older = dir();

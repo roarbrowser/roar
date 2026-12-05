@@ -35,6 +35,17 @@ int main() {
   Check(first.find("from") == std::string::npos, "first_seen has no from");
   for (const char* k : {"language", "screen", "referrer", "title", "id\"", "ip"})
     Check(first.find(k) == std::string::npos && upd.find(k) == std::string::npos, k);
+  // The owner flag: only when the device is marked, as a bare boolean, for both events.
+  Check(first.find("owner") == std::string::npos && upd.find("owner") == std::string::npos,
+        "an unmarked device sends no owner field");
+  std::string firstOwner = roar::InstallPingBody({"first_seen", ""}, "1.37.0", "mac", "arm64", true);
+  Check(firstOwner == std::string("{\"type\":\"event\",\"payload\":{\"website\":\"") + roar::kInstallPingSite +
+                          "\",\"hostname\":\"app.roarbrowser.app\",\"url\":\"/app\",\"name\":\"first_seen\","
+                          "\"data\":{\"version\":\"1.37.0\",\"os\":\"mac\",\"arch\":\"arm64\",\"owner\":true}}}",
+        "a marked device's first_seen adds owner: true");
+  std::string updOwner = roar::InstallPingBody(up, "1.37.0", "mac", "arm64", true);
+  Check(updOwner.find("\"from\":\"1.36.0\",\"owner\":true}") != std::string::npos, "a marked device's update adds owner: true");
+
   Check(roar::InstallPingQuote("a\"b\\c\n") == "\"a\\\"b\\\\c\"", "quoting escapes and drops control characters");
 
   // Which replies settle it (else the next launch tries again).

@@ -386,6 +386,8 @@ bool Headless() {
   return headless;
 }
 
+bool OwnerDevice() { return false; }  // Mac only (platform.h).
+
 // TODO(windows): Shell_NotifyIconW tray icon with Show/Quit (the macOS menu bar item).
 void InstallStatusItem() {}
 
