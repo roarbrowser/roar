@@ -1,38 +1,42 @@
 <!doctype html>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Site tweaks</title>
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="icon32.png">
 <main>
-  <div class="row">
+  <div class="row head">
     <h1>Site tweaks</h1>
-    <label class="row" title="Turns every script and style off, or back on"><input type="checkbox" id="global"> On</label>
+    <label class="master" title="Turns every script and style off, or back on"><input type="checkbox" id="global" class="switch"> <span id="global-label">On</span></label>
     <span id="pending"></span>
     <span class="spacer"></span>
-    <button id="new-script">New script</button>
+    <button id="backups" class="quiet" title="Export everything, or import a backup with a preview">Backups</button>
+    <button id="new-script" class="primary">New script</button>
     <button id="new-style">New style</button>
-    <button id="backups" title="Export everything, or import a backup with a preview">Backups</button>
   </div>
-  <p class="muted">Userscripts and userstyles for the sites you visit. They and their stored data stay on this computer: never synced, and included in Roar's backups.</p>
-  <p class="muted" id="shared" hidden>Shared with all your spaces: a change here reaches them all, and stored data stays per space. Agents can't reach Site tweaks while this is on. Change it in Roar's Settings, under Extensions.</p>
+  <p class="intro">Userscripts and userstyles for the sites you visit. They and their stored data stay on this computer: never synced, and included in Roar's backups.</p>
+  <p class="intro" id="shared" hidden>Shared with all your spaces: a change here reaches them all, and stored data stays per space. Agents can't reach Site tweaks while this is on. Change it in Roar's Settings, under Extensions.</p>
   <p class="note" id="ghost" hidden></p>
   <div id="banner" class="banner" hidden></div>
+  <div id="attn"></div>
   <div id="toolbar" class="toolbar" hidden>
-    <input type="search" id="search" placeholder="Search name, host">
+    <input type="search" id="search" placeholder="Search name or site" aria-label="Search tweaks">
     <span id="chips" class="chips"></span>
-    <label class="sort">Sort
-      <select id="sort">
+    <span class="spacer"></span>
+    <label class="sort"><span class="sr">Sort</span>
+      <select id="sort" title="Order of the list">
         <option value="run" selected>Run order</option>
         <option value="name">Name</option>
         <option value="updated">Last updated</option>
       </select>
     </label>
-    <button id="reconcile" title="Re-sync every tweak with the open tabs now">Reconcile now</button>
-    <span id="recon" class="muted"></span>
-    <span class="spacer"></span>
-    <button id="bulk">Bulk select</button>
+    <button id="bulk" class="quiet">Bulk select</button>
   </div>
   <div id="view"></div>
+  <div id="foot" class="list-foot" hidden>
+    <button id="reconcile" class="quiet" title="Re-sync every tweak with the open tabs now">Reconcile now</button>
+    <span id="recon"></span>
+  </div>
 </main>
 <script src="vendor/less.min.js"></script>
 <script src="vendor/stylus-renderer.min.js"></script>

@@ -9,9 +9,30 @@ const h = (tag, props = {}, ...kids) => {
 };
 export { h };
 
+// Line icons in Roar's sidebar style (16px, 1.6 stroke). icon('up') returns a fresh <svg>.
+const PATHS = {
+  up: 'M4 10l4-4 4 4',
+  down: 'M4 6l4 4 4-4',
+  back: 'M10 3.5L5.5 8l4.5 4.5',
+};
+export function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.6');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', PATHS[name]);
+  svg.append(path);
+  return svg;
+}
+
 // A form for a style's @var settings. values() returns { name: value } for the chosen ones.
 export function varsForm(vars, chosen) {
-  const el = h('div', { className: 'card' });
+  const el = h('div', { className: 'card group' });
   const get = {};
   for (const [name, v] of Object.entries(vars)) {
     const cur = chosen[name] ?? v.default;
@@ -31,7 +52,7 @@ export function varsForm(vars, chosen) {
       if (v.type === 'color' && !/^#[0-9a-f]{6}$/i.test(cur)) input.type = 'text';
       get[name] = () => input.value;
     }
-    el.append(h('label', { className: 'row', style: 'margin:4px 0' }, h('span', { textContent: v.label || name, style: 'min-width:180px' }), input,
+    el.append(h('label', { className: 'row' }, h('span', { textContent: v.label || name, style: 'min-width:200px' }), input,
       v.unit ? h('span', { className: 'muted', textContent: v.unit }) : null));
   }
   return { el, values: () => Object.fromEntries(Object.entries(get).map(([k, f]) => [k, f()])) };
@@ -65,13 +86,14 @@ export function diffLines(a, b) {
 // The diff as a <pre>, with unchanged runs longer than 6 lines folded.
 export function diffView(a, b) {
   const pre = h('pre', { className: 'diff card' });
+  pre.style.padding = '10px 0';
   const d = diffLines(a, b);
   for (let i = 0; i < d.length; i++) {
     const [t, line] = d[i];
     if (t === ' ') {
       let j = i;
       while (j < d.length && d[j][0] === ' ') j++;
-      if (j - i > 6) { pre.append(h('div', { className: 'muted', textContent: `… ${j - i - 3} unchanged lines …` })); i = j - 4; continue; }
+      if (j - i > 6) { pre.append(h('div', { className: 'fold', textContent: `${j - i - 3} unchanged lines` })); i = j - 4; continue; }
     }
     pre.append(h('div', { className: t === '+' ? 'add' : t === '-' ? 'del' : '', textContent: `${t} ${line}` }));
   }

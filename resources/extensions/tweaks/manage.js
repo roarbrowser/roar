@@ -4,7 +4,7 @@ import { allItems, getSettings, setSettings, getValues, installScript, installSt
 import { compileMatcher, testMatcher } from './lib/match.js';
 import { cssFor } from './lib/usercss.js';
 import { importBackup, exportJSON, backupRows, matchRow } from './lib/importers.js';
-import { h, varsForm, diffView } from './lib/ui.js';
+import { h, icon, varsForm, diffView } from './lib/ui.js';
 import { ghostNote } from './lib/ghost.js';
 import { storageLocal, storageChanged } from './lib/area.js';
 
@@ -16,6 +16,8 @@ const fill = (...kids) => view.replaceChildren(...kids.filter((k) => k != null))
 const say = (msg, bad) => { $('banner').hidden = !msg; $('banner').textContent = msg || ''; $('banner').style.background = bad ? '' : 'color-mix(in srgb, var(--ok) 14%, transparent)'; };
 const route = () => Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
 const go = (params) => { location.hash = new URLSearchParams(params).toString(); };
+// The way back to the list, above every sub-page's title.
+const crumb = () => h('div', { className: 'crumb row' }, h('button', { className: 'quiet back', onclick: () => go({}) }, icon('back'), 'Back'));
 // The unsaved-edit guard: set when anything in the editor changes, cleared on save or discard.
 // Back/hashchange and closing the tab both confirm first; nothing can quietly vanish an edit.
 let dirty = false, saving = false;
@@ -40,18 +42,38 @@ function relTime(ts) {
   return new Date(ts).toLocaleDateString();
 }
 const hostOf = (it) => { try { return it.url ? new URL(it.url).hostname : ''; } catch { return ''; } };
+// The sites a tweak runs on, as hosts: a script's @match/@include patterns, a style's sections.
+// Empty means every site (a <all_urls>-style pattern, or a style with a global section).
+function sitesOf(it) {
+  const hosts = new Set();
+  let all = false;
+  const add = (m) => { const mm = /^(?:\*|https?|file):\/\/(?:\*\.)?([^/*:?#]+)/.exec(String(m || '')); if (mm) hosts.add(mm[1].toLowerCase()); else all = true; };
+  if (it.kind === 'script') [...(it.meta.match || []), ...(it.meta.include || [])].forEach(add);
+  else for (const s of it.sections || []) {
+    s.domains.forEach((d) => hosts.add(d.toLowerCase()));
+    [...s.urls, ...s.urlPrefixes].forEach(add);
+    if (s.regexps.length || (!s.domains.length && !s.urls.length && !s.urlPrefixes.length)) all = true;
+  }
+  return all ? [] : [...hosts];
+}
+const runsOn = (it, site) => (it.kind === 'script' ? testMatcher(compileMatcher(it.meta), site) : !!cssFor(it.sections, site));
+// Where an update comes from, for the attention panel: the update URL's host.
+const updateFrom = (it) => { try { return new URL(it.kind === 'style' ? (it.updateURL || it.url) : (it.meta.updateURL || it.meta.downloadURL || it.url)).hostname; } catch { return ''; } };
+// The master switch and its word.
+const setGlobal = (on) => { $('global').checked = on; $('global-label').textContent = on ? 'On' : 'Off'; };
 // Search terms hit the name, the description and every host the tweak touches (its @match
 // patterns or style sections, and the install URL's host).
 function searchHay(it) {
   const hosts = new Set();
   const add = (m) => { const mm = /https?:\/\/([^/*:?#]+)/.exec(String(m || '')); if (mm) hosts.add(mm[1].toLowerCase()); };
-  (it.kind === 'script' ? it.meta.match || [] : Object.keys(it.sections || {})).forEach(add);
+  (it.kind === 'script' ? it.meta.match || [] : []).forEach(add);
+  sitesOf(it).forEach((x) => hosts.add(x));
   if (it.url) add(it.url);
   return `${it.meta.name || ''} ${it.meta.description || ''} ${[...hosts].join(' ')}`.toLowerCase();
 }
 // One chip is active at a time; inside a site route the chip narrows that site's tweaks.
 function chipKeep(it, site) {
-  const onSite = site ? (it.kind === 'script' ? testMatcher(compileMatcher(it.meta), site) : !!cssFor(it.sections, site)) : true;
+  const onSite = site ? runsOn(it, site) : true;
   switch (ui.chip) {
     case 'scripts': return onSite && it.kind === 'script';
     case 'styles': return onSite && it.kind === 'style';
@@ -80,21 +102,26 @@ async function renderList() {
   const { site } = route();
   const [items, settings, st] = await Promise.all([allItems(), getSettings(), status()]);
   if (route().site !== site) return;  // the route moved while this render was in flight
-  $('global').checked = settings.enabled;
+  setGlobal(settings.enabled);
   $('shared').hidden = !settings.shared || !!settings.ghost;
   ghostMode(settings);
   if (settings.ghost) { $('toolbar').hidden = true; }  // R6: the ghost copy shows bare rows, no toolbar
   else { $('toolbar').hidden = false; $('search').value = ui.q; }
+  $('foot').hidden = !!settings.ghost || !items.length;
   const shown = filtered(items, site);
   visible = shown.map((it) => it.id);
   renderChips(items, site);
   renderPending(items, settings);
   if (!settings.ghost) maybeCheck();
-  const bulkbar = ui.bulk && !settings.ghost ? h('div', { className: 'bulkbar row', style: 'margin:8px 0' },
+  const errors = st.errors || {};
+  const order = ui.sort === 'run' && !settings.ghost;
+  const bulkbar = ui.bulk && !settings.ghost ? h('div', { className: 'bulkbar row' },
     h('label', { className: 'row' }, h('input', { type: 'checkbox', id: 'bulk-all', checked: visible.length > 0 && visibleSel().length === visible.length, onchange: (e) => { ui.sel = new Set(e.target.checked ? visible : []); renderList(); } }), 'Select all'),
+    h('span', { className: 'muted', id: 'bulk-count', textContent: visibleSel().length ? `${visibleSel().length} selected` : '' }),
     h('span', { className: 'spacer' }),
     h('button', { textContent: 'Turn on', onclick: async () => { for (const id of visibleSel()) await patchItem(id, { enabled: true }); renderList(); } }),
     h('button', { textContent: 'Turn off', onclick: async () => { for (const id of visibleSel()) await patchItem(id, { enabled: false }); renderList(); } }),
+    h('button', { textContent: 'Export selected', onclick: exportSelected }),
     h('button', { className: 'danger', textContent: 'Delete', title: 'Delete the selected tweaks and their stored data (Undo for 10 seconds)', onclick: async () => {
       const ids = visibleSel();
       if (!ids.length) return;
@@ -102,26 +129,53 @@ async function renderList() {
       await deleteWithUndo(ids, one ? `Deleted "${one.meta.name}"` : `Deleted ${ids.length} tweaks`);
       ids.forEach((id) => ui.sel.delete(id));
       renderList();
-    } }),
-    h('button', { textContent: 'Export selected', onclick: exportSelected })) : null;
-  fill(
-    bulkbar,
-    shown.length ? null : h('p', { className: 'muted', textContent: items.length ? 'Nothing matches this filter.' : 'No scripts or styles yet. Open a .user.js or .user.css link to install one, or import a backup.' }),
-    ...shown.map((it) => h('div', { className: 'card row', style: 'margin:8px 0' },
-      ui.bulk ? h('input', { type: 'checkbox', className: 'bulk-pick', checked: ui.sel.has(it.id), 'aria-label': `Select ${it.meta.name}`, onchange: (e) => { e.target.checked ? ui.sel.add(it.id) : ui.sel.delete(it.id); } }) : null,
-      h('label', { className: 'row sw', title: it.enabled ? 'Turn off' : 'Turn on' },
-        h('input', { type: 'checkbox', checked: it.enabled, onchange: (e) => patchItem(it.id, { enabled: e.target.checked }) })),
-      h('strong', { textContent: it.meta.name }),
-      h('span', { className: 'tag', textContent: it.kind }),
-      h('span', { className: 'muted', textContent: 'v' + (it.meta.version || '1') }),
-      hostOf(it) ? h('span', { className: 'muted', textContent: hostOf(it) }) : null,
-      h('span', { className: 'muted', textContent: 'updated ' + relTime(it.updated) }),
-      it.meta.description ? h('span', { className: 'muted', textContent: it.meta.description }) : null,
-      st.errors?.[it.id] ? h('span', { className: 'bad', textContent: st.errors[it.id] }) : null,
-      it.update ? h('button', { className: 'badge', title: 'Check for a newer version now', textContent: 'updates available', onclick: () => maybeCheck(true) }) : null,
-      h('button', { textContent: 'Edit', onclick: () => go({ item: it.id }) }),
-      ui.sort === 'run' && !settings.ghost ? h('button', { textContent: '\u2191', title: 'Move up', disabled: visible.indexOf(it.id) <= 0, onclick: () => move(it.id, -1) }) : null,
-      ui.sort === 'run' && !settings.ghost ? h('button', { textContent: '\u2193', title: 'Move down', disabled: !visible.length || visible.indexOf(it.id) >= visible.length - 1, onclick: () => move(it.id, 1) }) : null)));
+    } })) : null;
+  // Needs attention: errors first, then waiting updates. Only on the plain list (no search, no filter,
+  // not selecting), so it never fights the toolbar; the chips still reach the same tweaks.
+  const plain = !ui.bulk && !ui.q.trim() && (ui.chip === 'all' || ui.chip === 'site');
+  const scope = site ? items.filter((it) => runsOn(it, site)) : items;
+  const broken = scope.filter((it) => errors[it.id] && it.enabled);
+  const waiting = settings.ghost ? [] : scope.filter((it) => it.update);
+  const attention = plain && (broken.length || waiting.length) ? h('section', { className: 'attn', 'aria-label': 'Needs attention' },
+    h('div', { className: 'attn-head' }, h('h2', { textContent: 'Needs attention' }), h('span', { className: 'muted', textContent: String(broken.length + waiting.length) })),
+    ...broken.map((it) => h('div', { className: 'attn-row' }, h('span', { className: 'dot err', title: 'Error' }),
+      h('div', { className: 'what' }, h('div', { className: 'tw-name' }, h('strong', { textContent: it.meta.name })), h('div', { className: 'why bad', textContent: errors[it.id], title: errors[it.id] })),
+      h('div', { className: 'acts' },
+        h('button', { textContent: 'Turn off', title: 'Turn this tweak off until it is fixed', onclick: () => patchItem(it.id, { enabled: false }) }),
+        h('button', { className: 'primary', textContent: 'Open', onclick: () => go({ item: it.id }) })))),
+    ...waiting.map((it) => h('div', { className: 'attn-row' }, h('span', { className: 'dot', title: 'Update waiting' }),
+      h('div', { className: 'what' }, h('div', { className: 'tw-name' }, h('strong', { textContent: it.meta.name })),
+        h('div', { className: 'why', textContent: `Update v${it.meta.version || '?'} → v${it.update.version}${updateFrom(it) ? ' from ' + updateFrom(it) : ''}` })),
+      h('div', { className: 'acts' },
+        h('button', { className: 'quiet', textContent: 'Skip this version', onclick: async () => { await patchItem(it.id, { update: null, skip: it.update.version }); renderList(); } }),
+        h('button', { className: 'primary', textContent: 'Review update', onclick: () => go({ update: it.id }) }))))) : null;
+  const empty = shown.length ? null : items.length
+    ? h('div', { className: 'list' }, h('div', { className: 'empty' }, h('strong', { textContent: 'Nothing matches' }), ui.q.trim() ? `No tweak's name or site contains “${ui.q.trim()}”.` : 'No tweak fits this filter.'))
+    : h('div', { className: 'list' }, h('div', { className: 'empty' }, h('strong', { textContent: 'No scripts or styles yet' }), 'Open a .user.js or .user.css link to install one, start a new script or style above, or import a backup.'));
+  const row = (it) => {
+    const sites = sitesOf(it);
+    const at = visible.indexOf(it.id);
+    return h('div', { className: 'card' + (it.enabled ? '' : ' off') },
+      h('span', { className: 'pick-cell' }, ui.bulk ? h('input', { type: 'checkbox', className: 'bulk-pick', checked: ui.sel.has(it.id), 'aria-label': `Select ${it.meta.name}`, onchange: (e) => { e.target.checked ? ui.sel.add(it.id) : ui.sel.delete(it.id); const c = $('bulk-count'); if (c) c.textContent = visibleSel().length ? `${visibleSel().length} selected` : ''; } }) : null),
+      h('label', { className: 'sw', title: it.enabled ? 'Turn off' : 'Turn on' },
+        h('input', { type: 'checkbox', className: 'switch', checked: it.enabled, 'aria-label': `${it.meta.name} on`, onchange: (e) => patchItem(it.id, { enabled: e.target.checked }) })),
+      h('div', { className: 'tw-main' },
+        h('div', { className: 'tw-name' }, h('strong', { textContent: it.meta.name }), h('span', { className: 'tag', textContent: it.kind })),
+        h('div', { className: 'tw-sub' },
+          h('span', { className: 'site', textContent: sites.length ? sites[0] + (sites.length > 1 ? ` +${sites.length - 1}` : '') : 'Every site', title: sites.join(', ') }),
+          ` · v${it.meta.version || '1'} · ${it.enabled ? 'updated ' + relTime(it.updated) : 'off'}`),
+        it.meta.description ? h('div', { className: 'tw-desc', textContent: it.meta.description, title: it.meta.description }) : null,
+        errors[it.id] ? h('div', { className: 'tw-err bad', textContent: errors[it.id], title: errors[it.id] }) : null),
+      h('div', { className: 'tw-state' },
+        it.update ? h('button', { className: 'badge', title: 'Review the update', textContent: `v${it.update.version} waiting`, onclick: () => go({ update: it.id }) }) : null),
+      h('div', { className: 'tw-acts' },
+        order ? h('span', { className: 'order' },
+          h('button', { className: 'icon', title: 'Move up', 'aria-label': `Move ${it.meta.name} up`, disabled: at <= 0, onclick: () => move(it.id, -1) }, icon('up')),
+          h('button', { className: 'icon', title: 'Move down', 'aria-label': `Move ${it.meta.name} down`, disabled: !visible.length || at >= visible.length - 1, onclick: () => move(it.id, 1) }, icon('down'))) : null,
+        h('button', { className: 'quiet', textContent: 'Edit', onclick: () => go({ item: it.id }) })));
+  };
+  $('attn').replaceChildren(...(attention ? [attention] : []));
+  fill(bulkbar, empty, shown.length ? h('div', { className: 'list' }, ...shown.map(row)) : null);
 }
 
 // ---- Delete with Undo ----
@@ -168,17 +222,19 @@ async function move(id, dir) {
 // The update chip counts what's pending; clicking it filters and checks for more.
 function renderChips(items, site) {
   const upd = items.filter((it) => it.update).length;
+  const count = (f) => items.filter(f).length;
   const chips = [
-    ['all', 'All', 'Everything' + (site ? ' for this site' : '')],
-    ['scripts', 'Scripts', 'Only userscripts'],
-    ['styles', 'Styles', 'Only styles'],
-    ['on', 'On', 'Only switched on'],
-    ['off', 'Off', 'Only switched off'],
-    ['updates', upd ? `${upd} update${upd === 1 ? '' : 's'}` : 'Has update', 'Tweaks with an update waiting; clicking checks for more'],
+    ['all', 'All', 'Everything' + (site ? ' for this site' : ''), items.length],
+    ['scripts', 'Scripts', 'Only userscripts', count((it) => it.kind === 'script')],
+    ['styles', 'Styles', 'Only styles', count((it) => it.kind === 'style')],
+    ['on', 'On', 'Only switched on', count((it) => it.enabled)],
+    ['off', 'Off', 'Only switched off', count((it) => !it.enabled)],
+    ['updates', 'Updates', 'Tweaks with an update waiting; clicking checks for more', upd],
   ];
-  if (site) chips.push(['site', 'This site', `Only what runs on ${site}`]);
-  $('chips').replaceChildren(...chips.map(([key, label, title]) =>
-    h('button', { className: 'chip', textContent: label, 'aria-pressed': String(ui.chip === key), title, onclick: () => { if (ui.chip !== key) { ui.chip = key; renderList(); if (key === 'updates') maybeCheck(true); } } })));
+  if (site) { let host = site; try { host = new URL(site).hostname; } catch {} chips.push(['site', `On ${host}`, `Only what runs on ${site}`, count((it) => runsOn(it, site))]); }
+  $('chips').replaceChildren(...chips.map(([key, label, title, n]) =>
+    h('button', { className: 'chip', 'aria-pressed': String(ui.chip === key), title, onclick: () => { if (ui.chip !== key) { ui.chip = key; renderList(); if (key === 'updates') maybeCheck(true); } } },
+      label, n != null && key !== 'site' ? h('span', { className: 'n', textContent: String(n) }) : null)));
 }
 
 // The header's "N updates", only while N > 0 (never in a ghost copy, which checks nothing): it
@@ -259,10 +315,12 @@ async function renderEditor({ edit, new: kind, site }) {
   };
   $('toolbar').hidden = true;
   fill(
-    h('div', { className: 'row', style: 'margin:12px 0' }, h('h2', { style: 'margin:0', textContent: it ? it.meta.name : kind === 'script' ? 'New script' : 'New style' }),
-      h('span', { className: 'spacer' }), msg, h('button', { className: 'primary', textContent: 'Save', onclick: doSave }), h('button', { textContent: 'Back', onclick: () => go({}) })),
-    form ? h('div', {}, h('h2', { textContent: 'Settings' }), form.el) : null,
-    h('h2', { textContent: 'Code' }), ta);
+    crumb(),
+    h('div', { className: 'row page-head' }, h('h2', { textContent: it ? it.meta.name : kind === 'script' ? 'New script' : 'New style' }), h('span', { className: 'tag', textContent: kind }),
+      h('span', { className: 'spacer' }), msg, h('button', { className: 'primary', textContent: 'Save', onclick: doSave })),
+    form ? h('div', {}, h('h3', { textContent: 'Settings' }), form.el, h('h3', { textContent: 'Code' })) : null,
+    ta,
+    h('p', { className: 'kbd-hint' }, h('kbd', { textContent: '⌘S' }), ' saves. ', h('kbd', { textContent: 'Tab' }), ' indents; press ', h('kbd', { textContent: 'Esc' }), ' first to move on.'));
   ta.focus();
 }
 
@@ -272,15 +330,15 @@ async function renderUpdate({ update }) {
   const msg = h('span', { className: 'muted' });
   $('toolbar').hidden = true;
   fill(
-    h('div', { className: 'row', style: 'margin:12px 0' }, h('h2', { style: 'margin:0', textContent: `${it.meta.name}: v${it.meta.version || '?'} → v${it.update.version}` }),
+    crumb(),
+    h('div', { className: 'row page-head' }, h('h2', { textContent: it.meta.name }), h('span', { className: 'meta', textContent: `v${it.meta.version || '?'} → v${it.update.version}` }),
       h('span', { className: 'spacer' }), msg,
+      h('button', { textContent: 'Skip this version', onclick: async () => { await patchItem(it.id, { update: null, skip: it.update.version }); go({}); } }),
       h('button', { className: 'primary', textContent: 'Apply update', onclick: async () => {
         msg.textContent = 'Updating…';
         try { await save(it.kind, it.update.code, it.id, it.vars); go({}); } catch (e) { msg.textContent = e.message; msg.className = 'bad'; }
-      } }),
-      h('button', { textContent: 'Skip this version', onclick: async () => { await patchItem(it.id, { update: null, skip: it.update.version }); go({}); } }),
-      h('button', { textContent: 'Back', onclick: () => go({}) })),
-    h('p', { className: 'muted', textContent: 'Lines starting with + are added by the update, - are removed.' }),
+      } })),
+    h('p', { className: 'section-lead', textContent: 'Green lines (+) are added by the update, red lines (-) are removed.' }),
     diffView(it.code, it.update.code));
 }
 
@@ -361,20 +419,21 @@ async function renderItem(r) {
       rc.textContent = a.timeout ? 'timed out' : a.error ? `Couldn't reconcile: ${a.error}` : `Reconciled: ${(await allItems()).filter((i) => i.enabled).length} enabled`;
     } });
     content = h('div', {},
-      h('h2', { textContent: 'Grants' }),
-      grants.length ? h('div', { className: 'row' }, ...grants.map((g) => h('span', { className: 'tag', textContent: g }))) : h('p', { className: 'muted', textContent: 'No GM_* APIs granted: this runs as plain page code.' }),
-      h('p', { className: 'muted', textContent: 'Grants are read-only here: change them in Code.' }),
-      h('h2', { textContent: 'Connect hosts' }),
-      declared.length || allowed.length ? h('div', {},
-        ...declared.map((host) => h('div', { className: 'row', style: 'margin:4px 0' }, h('span', { textContent: host }), h('span', { className: 'tag', textContent: 'declared' }))),
-        ...allowed.map((host) => h('div', { className: 'row', style: 'margin:4px 0' }, h('span', { textContent: host }), h('span', { className: 'tag', textContent: 'allowed by you' }),
-          h('button', { className: 'danger', textContent: 'Remove', title: `Ask again before ${host} can be reached`, onclick: async () => { await patchItem(id, { connectAllow: (it.connectAllow || []).filter((x) => x !== host) }); render(); } }))))
-        : h('p', { className: 'muted', textContent: 'This tweak names no hosts.' }),
-      h('div', { className: 'row', style: 'margin-top:10px' }, recheck, rc));
+      h('h3', { textContent: 'Grants' }),
+      h('div', { className: 'group' }, grants.length
+        ? h('div', { className: 'row' }, ...grants.map((g) => h('span', { className: 'tag', style: 'font-family:var(--mono)', textContent: g })), h('span', { className: 'spacer' }), h('span', { className: 'muted', textContent: 'Change them in Code.' }))
+        : h('p', { className: 'lead', textContent: 'No GM_* APIs granted: this runs as plain page code.' })),
+      h('h3', { textContent: 'Connect hosts' }),
+      h('div', { className: 'group' }, ...(declared.length || allowed.length ? [
+        ...declared.map((host) => h('div', { className: 'row' }, h('span', { className: 'host', textContent: host }), h('span', { className: 'tag', textContent: 'declared' }))),
+        ...allowed.map((host) => h('div', { className: 'row' }, h('span', { className: 'host', textContent: host }), h('span', { className: 'tag', textContent: 'allowed by you' }), h('span', { className: 'spacer' }),
+          h('button', { className: 'danger', textContent: 'Remove', title: `Ask again before ${host} can be reached`, onclick: async () => { await patchItem(id, { connectAllow: (it.connectAllow || []).filter((x) => x !== host) }); render(); } })))]
+        : [h('p', { className: 'lead', textContent: 'This tweak names no hosts.' })])),
+      h('div', { className: 'panel-foot' }, recheck, rc));
   } else if (tab === 'values') {
     if (it.kind !== 'script') content = h('p', { className: 'muted', textContent: 'Styles keep no values.' });
     else {
-      const table = h('div', {});
+      const table = h('div', { className: 'group' });
       // An existing value's name is fixed text (a mistyped key would just make a second value);
       // only its value is editable. '+ Add' types a new name in. Row order: name, value, status.
       const addRow = (k, v, isNew) => {
@@ -383,14 +442,14 @@ async function renderItem(r) {
           : h('span', { className: 'vk', textContent: k });
         const val = h('input', { type: 'text', className: 'vv', value: typeof v === 'string' ? v : JSON.stringify(v), placeholder: 'value (text, or JSON for numbers, true…)', style: 'min-width:280px;flex:1' });
         const st = h('span', { className: 'muted' });
-        const row = h('div', { className: 'row', style: 'margin:4px 0' }, key, val, st,
+        const row = h('div', { className: 'row' }, key, val, st,
           h('button', { className: 'danger', textContent: 'Remove', onclick: () => { row.remove(); dirty = true; } }));
         key.addEventListener('input', () => { dirty = true; st.textContent = ''; });
         val.addEventListener('input', () => { dirty = true; st.textContent = ''; });
         table.append(row);
       };
       for (const [k, v] of Object.entries(await getValues(id))) addRow(k, v, false);
-      const add = h('button', { textContent: '+ Add', onclick: () => { addRow('', '', true); dirty = true; } });
+      const add = h('button', { textContent: 'Add value', onclick: () => { addRow('', '', true); dirty = true; } });
       doSave = async () => {
         if (saving) return; saving = true;
         msg.textContent = 'Saving…'; msg.className = 'muted';
@@ -409,47 +468,52 @@ async function renderItem(r) {
         } catch (e) { msg.textContent = e.message; msg.className = 'bad'; }
         finally { saving = false; }
       };
-      content = h('div', {}, table, h('div', { className: 'row', style: 'margin-top:8px' }, add));
+      if (!table.children.length) table.append(h('p', { className: 'lead', id: 'no-values', textContent: 'This script has stored nothing yet.' }));
+      add.onclick = () => { $('no-values')?.remove(); addRow('', '', true); dirty = true; };
+      content = h('div', {}, table, h('div', { className: 'panel-foot' }, add));
     }
   } else { // info
     const st = await status();
     const urlText = it.kind === 'style' ? (it.updateURL || it.url || '') : (it.meta.downloadURL || it.meta.updateURL || it.url || '');
     const copied = h('span', { className: 'muted' });
-    const copy = h('button', { textContent: 'Copy', onclick: async () => { try { await navigator.clipboard.writeText(urlText); copied.textContent = 'Copied'; } catch (e) { copied.textContent = `Couldn't copy: ${e.message}`; } } });
+    const copy = h('button', { className: 'quiet', textContent: 'Copy', onclick: async () => { try { await navigator.clipboard.writeText(urlText); copied.textContent = 'Copied'; } catch (e) { copied.textContent = `Couldn't copy: ${e.message}`; } } });
     const checked = h('span', { className: 'muted' });
     const checkNow = h('button', { textContent: 'Check now', title: 'Check the update URL for a newer version now', onclick: async () => {
       checked.textContent = 'Checking…';
       const a = await Promise.race([chrome.runtime.sendMessage({ t: 'checkUpdates', ids: [id] }).catch(() => ({ error: 'no answer from the worker' })), sleep(8000).then(() => ({ timeout: true }))]);
       checked.textContent = a.timeout ? 'timed out' : a.error ? a.error : a.checked === 0 ? 'No update URL to check.' : `${a.found ? a.found + ' update waiting. ' : ''}Checked ${a.checked}${a.failed ? ', ' + a.failed + ' failed' : ''}.`;
     } });
-    const ghostBox = h('input', { type: 'checkbox', checked: !!it.ghost, onchange: (e) => patchItem(id, { ghost: e.target.checked }) });
+    const ghostBox = h('input', { type: 'checkbox', className: 'switch', checked: !!it.ghost, onchange: (e) => patchItem(id, { ghost: e.target.checked }) });
     // Not in a ghost copy: it only reads what it copied.
     const del = (await getSettings()).ghost ? null : h('button', { className: 'danger', textContent: 'Delete', title: 'Delete this tweak and its stored data (Undo for 10 seconds)', onclick: async () => {
       await deleteWithUndo([id], `Deleted "${it.meta.name}"`);
       go({});
     } });
     content = h('div', {},
-      h('dl', {},
+      h('dl', { className: 'group' },
         h('dt', { textContent: 'Kind' }), h('dd', { textContent: it.kind }),
         h('dt', { textContent: 'Version' }), h('dd', { textContent: it.meta.version || '1' }),
         h('dt', { textContent: 'Updated' }), h('dd', { textContent: relTime(it.updated) }),
-        h('dt', { textContent: urlText ? (it.kind === 'style' ? 'Update URL' : 'Install URL') : 'URL' }), h('dd', {}, urlText ? h('span', { textContent: urlText }) : h('span', { className: 'muted', textContent: 'None' }), urlText ? copy : null, copied),
-        h('dt', { textContent: 'Ghost tabs' }), h('dd', {}, h('label', { className: 'row muted', style: 'gap:5px', title: 'Runs on its own in ghost tabs, with a copy of its stored data. Off, it is still listed in a ghost tab\'s site menu, to turn on for that ghost session only, without its stored data. Nothing a ghost tab changes comes back.' }, ghostBox, 'Run in ghost tabs')),
+        h('dt', { textContent: urlText ? (it.kind === 'style' ? 'Update URL' : 'Install URL') : 'URL' }), h('dd', {}, urlText ? h('span', { className: 'url', textContent: urlText }) : h('span', { className: 'muted', textContent: 'None' }), urlText ? copy : null, copied),
+        h('dt', { textContent: 'Ghost tabs' }), h('dd', {}, h('label', { className: 'row', style: 'gap:8px', title: 'Runs on its own in ghost tabs, with a copy of its stored data. Off, it is still listed in a ghost tab\'s site menu, to turn on for that ghost session only, without its stored data. Nothing a ghost tab changes comes back.' }, ghostBox, 'Run in ghost tabs')),
         h('dt', { textContent: 'Errors' }), h('dd', {}, st.errors?.[id] ? h('span', { className: 'bad', textContent: st.errors[id] }) : h('span', { className: 'muted', textContent: 'None.' }))),
-      h('div', { className: 'row', style: 'margin-top:10px' }, checkNow, checked, h('span', { className: 'spacer' }), del));
+      h('div', { className: 'panel-foot' }, checkNow, checked, h('span', { className: 'spacer' }), del));
   }
   const hasSave = doSave != null;
   editorSave = doSave;  // the leave-guard's 'Save changes' runs the active tab's save
-  const bars = h('div', { className: 'chips', style: 'margin:12px 0 10px' }, ...[
+  const bars = h('div', { className: 'segmented tabs', role: 'tablist' }, ...[
     ['code', 'Code'], ['settings', 'Settings'], ['permissions', 'Permissions'], ['values', 'Stored values'], ['info', 'Info'],
-  ].map(([key, label]) => h('button', { className: 'chip', textContent: label, 'aria-pressed': String(tab === key), onclick: () => go({ item: id, ...(key === 'code' ? {} : { tab: key }) }) })));
+  ].map(([key, label]) => h('button', { role: 'tab', textContent: label, 'aria-pressed': String(tab === key), 'aria-selected': String(tab === key), onclick: () => go({ item: id, ...(key === 'code' ? {} : { tab: key }) }) })));
+  const sites = sitesOf(it);
   $('toolbar').hidden = true;
   fill(
-    h('div', { className: 'row', style: 'margin:12px 0' }, h('h2', { style: 'margin:0', textContent: it.meta.name }),
-      h('span', { className: 'tag', textContent: it.kind }), h('span', { className: 'muted', textContent: 'v' + (it.meta.version || '1') }),
+    crumb(),
+    h('div', { className: 'row page-head' },
+      h('label', { className: 'sw', title: it.enabled ? 'Turn off' : 'Turn on' }, h('input', { type: 'checkbox', className: 'switch', checked: it.enabled, 'aria-label': `${it.meta.name} on`, onchange: (e) => patchItem(id, { enabled: e.target.checked }) })),
+      h('h2', { textContent: it.meta.name }), h('span', { className: 'tag', textContent: it.kind }),
+      h('span', { className: 'meta', textContent: `v${it.meta.version || '1'} · ${sites.length ? sites.join(', ') : 'every site'}` }),
       h('span', { className: 'spacer' }), msg,
-      hasSave ? h('button', { className: 'primary', textContent: 'Save', onclick: () => doSave() }) : null,
-      h('button', { textContent: 'Back', onclick: () => go({}) })),
+      hasSave ? h('button', { className: 'primary', textContent: 'Save', onclick: () => doSave() }) : null),
     bars, content);
 }
 
@@ -462,10 +526,11 @@ async function render() {
     $('search').value = ''; $('sort').value = 'run'; $('bulk').textContent = 'Bulk select'; $('recon').textContent = '';
     lastHash = hash;
   }
-  $('global').checked = settings.enabled;
+  setGlobal(settings.enabled);
   ghostMode(settings);
   const r = route();
-  if (r.item || r.edit || r.new || r.update || 'backups' in r) $('pending').replaceChildren();
+  if (r.item || r.edit || r.new || r.update || 'backups' in r) { $('pending').replaceChildren(); $('attn').replaceChildren(); $('foot').hidden = true; }
+  document.querySelector('.head').hidden = document.querySelector('.intro').hidden = !!(r.item || r.edit || r.new || r.update || 'backups' in r);
   if (r.item) return renderItem(r);
   if (r.edit || r.new) return renderEditor(r);
   if (r.update) return renderUpdate(r);
@@ -537,14 +602,15 @@ function renderBackups() {
     try { await previewBackup(await f.arrayBuffer(), f.name); } catch (err) { say(`Couldn't read ${f.name}: ${err.message}`, true); }
   } });
   fill(
-    h('div', { className: 'row', style: 'margin:12px 0' }, h('h2', { style: 'margin:0', textContent: 'Backups' }),
-      h('span', { className: 'spacer' }), h('button', { textContent: 'Back', onclick: () => go({}) })),
-    h('h2', { textContent: 'Export' }),
-    h('p', { className: 'muted', textContent: 'One file with every script and style, their settings, stored values, allowed hosts and downloaded @require files.' }),
-    h('div', { className: 'row' }, h('button', { id: 'export-all', className: 'primary', textContent: 'Export all', onclick: () => exportAll().catch((e) => say(`Couldn't export: ${e.message}`, true)) })),
-    h('h2', { textContent: 'Import' }),
-    h('p', { className: 'muted', textContent: 'A Site tweaks backup, a Violentmonkey or Tampermonkey zip, or a Stylus export. You see what it holds before anything changes.' }),
-    h('div', { className: 'row' }, file),
+    crumb(),
+    h('div', { className: 'row page-head' }, h('h2', { textContent: 'Backups' })),
+    h('div', { className: 'group' },
+      h('div', { className: 'row', style: 'padding:14px 0' }, h('div', { style: 'flex:1;min-width:240px' }, h('strong', { textContent: 'Export' }),
+        h('p', { className: 'muted', textContent: 'One file with every script and style, their settings, stored values, allowed hosts and downloaded @require files.' })),
+        h('button', { id: 'export-all', className: 'primary', textContent: 'Export all', onclick: () => exportAll().catch((e) => say(`Couldn't export: ${e.message}`, true)) })),
+      h('div', { className: 'row', style: 'padding:14px 0' }, h('div', { style: 'flex:1;min-width:240px' }, h('strong', { textContent: 'Import' }),
+        h('p', { className: 'muted', textContent: 'A Site tweaks backup, a Violentmonkey or Tampermonkey zip, or a Stylus export. You see what it holds before anything changes.' })),
+        file)),
     h('div', { id: 'bk-preview' }));
 }
 
@@ -562,7 +628,7 @@ async function previewBackup(buf, fileName = '') {
   const switchDiffers = parsed.settings && parsed.settings.enabled !== current;
   const keepSwitch = switchDiffers ? h('input', { type: 'checkbox', id: 'bk-switch', checked: true }) : null;
   const sum = h('p', { id: 'bk-sum', className: 'muted' });
-  const radios = (r, i) => ['add', 'replace', 'skip'].map((a) => h('label', { className: 'row', style: 'gap:4px' },
+  const radios = (r, i) => ['add', 'replace', 'skip'].map((a) => h('label', {},
     h('input', { type: 'radio', name: `bk-${i}`, value: a, checked: r.action === a, disabled: a === 'replace' && !r.target,
       onchange: () => { r.action = a; } }), a[0].toUpperCase() + a.slice(1)));
   const change = (r) => {
@@ -573,13 +639,14 @@ async function previewBackup(buf, fileName = '') {
   };
   box.replaceChildren(
     h('h2', { textContent: `Preview${fileName ? ': ' + fileName : ''}` }),
-    h('p', { className: 'muted', textContent: `${rows.length} item${rows.length === 1 ? '' : 's'} from ${parsed.source}. Replace overwrites the installed item; Add installs a copy.` }),
-    ...rows.map((r, i) => h('div', { id: 'bk-row', className: 'card row', style: 'margin:6px 0' },
-      h('strong', { textContent: r.entry.name }), h('span', { className: 'tag', textContent: r.entry.kind }), h('span', { className: 'muted', textContent: parsed.source }),
-      h('span', { className: 'spacer' }), ...radios(r, i), h('span', { className: 'muted', textContent: change(r) }))),
-    keepSwitch ? h('label', { className: 'row note', style: 'margin:8px 0' }, keepSwitch,
+    h('p', { className: 'section-lead', textContent: `${rows.length} item${rows.length === 1 ? '' : 's'} from ${parsed.source}. Replace overwrites the installed item; Add installs a copy.` }),
+    h('div', { className: 'bk-rows' }, ...rows.map((r, i) => h('div', { id: 'bk-row', className: 'card' },
+      h('div', { className: 'tw-name' }, h('strong', { textContent: r.entry.name }), h('span', { className: 'tag', textContent: r.entry.kind })),
+      h('div', { className: 'segmented choice', role: 'radiogroup', 'aria-label': `What to do with ${r.entry.name}` }, ...radios(r, i)),
+      h('span', { className: 'change', textContent: `${parsed.source} · ${change(r) || 'new'}` })))),
+    keepSwitch ? h('label', { className: 'row note' }, keepSwitch,
       `Backup exported with tweaks ${parsed.settings.enabled ? 'ON' : 'OFF'}: Apply will turn them ${parsed.settings.enabled ? 'ON' : 'OFF'}`) : null,
-    h('div', { className: 'row', style: 'margin-top:10px' },
+    h('div', { className: 'panel-foot' },
       h('button', { className: 'primary', textContent: 'Apply', onclick: async (e) => {
         if (pending?.rows !== rows) return;
         e.target.disabled = true;
@@ -629,7 +696,7 @@ globalThis.importFile = importFile;  // Lets tests feed a backup without a file 
 function openGuard() {
   const dlg = h('dialog', {}, h('h2', { textContent: 'Unsaved changes' }),
     h('p', { textContent: 'Save your changes before leaving, or discard them.' }),
-    h('div', { className: 'row', style: 'margin-top:10px' },
+    h('div', { className: 'row', style: 'margin-top:16px;justify-content:flex-end' },
       h('button', { className: 'primary', textContent: 'Save changes', onclick: async () => { dlg.close(); if (editorSave) await editorSave(); render(); } }),
       h('button', { textContent: 'Discard', onclick: () => { dirty = false; dlg.close(); render(); } })));
   document.body.appendChild(dlg);
