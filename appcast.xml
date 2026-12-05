@@ -842,5 +842,15 @@ You only need the DMG. The other files are source code that Roar's open-source l
       <description><![CDATA[Forget this site: delete a site's history, cookies and site data (it and every subdomain, in the current space) from the address bar's site menu, the command bar, the Roar menu or History.]]></description>
       <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.44.2/Roar-1.44.2.dmg" type="application/octet-stream" sparkle:edSignature="NmD38679Yy264yenCV8UY6hyQIj9fpCn8+HUkp4s4lhWU2LxCyz9PAXlBb3dEju4FvbDdrXLnKKgfzw2lEntBw==" length="217347068"/>
     </item>
+    <item>
+      <title>1.44.3</title>
+      <pubDate>Sat, 05 Dec 2026 12:34:45 +0000</pubDate>
+      <sparkle:channel>beta</sparkle:channel>
+      <sparkle:version>14403</sparkle:version>
+      <sparkle:shortVersionString>1.44.3</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Security update: Chromium 158.0.8127.108 (CEF 158.0.7) with the latest Chromium security fixes.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.44.3/Roar-1.44.3.dmg" type="application/octet-stream" sparkle:edSignature="2oSDCMCB1nUsN5a+vLKamF5yIz2yz15Nhu+Rpdy6EFDusQlv6F/w+Jvl9xYM9o+9C51F7Yy9YhVRfHwZukhZDA==" length="217404046"/>
+    </item>
   </channel>
 </rss>
