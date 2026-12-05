@@ -2,8 +2,8 @@
 # Downloads the pinned CEF minimal distribution into third_party/cef.
 set -euo pipefail
 ROOT="${ROAR_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
-NAME='cef_binary_158.0.6+g23f1736+chromium-158.0.8127.89_macosarm64_minimal'
-SHA1='63faae7ccd6a497430c06d26b17c4cac20dca387'
+NAME='cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_macosarm64_minimal'
+SHA1='065a3f6ef3b792f634a000043e66904435a40b9f'
 DEST="$ROOT/third_party"
 [[ -d "$DEST/cef" ]] && { echo "CEF already at $DEST/cef"; exit 0; }
 mkdir -p "$DEST"
