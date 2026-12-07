@@ -9,6 +9,7 @@ body { background: var(--panel); display: grid; height: 100vh; overflow: hidden;
 main { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 header { display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-bottom: 1px solid var(--rule); }
 header h1 { margin: 0; font: 700 16px var(--round); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#model[hidden] { display: none; }
 select { font: 13px var(--ui); padding: 5px 9px; border-radius: 7px; border: 1px solid var(--rule); background: var(--ground); color: var(--ink); max-width: 280px; }
 #log { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
 .empty { margin: auto; text-align: center; color: var(--ink-3); max-width: 360px; }
@@ -68,14 +69,19 @@ textarea { flex: 1; resize: none; border: 0; background: none; color: var(--ink)
 /* A Hermit session's color, like an agent session's (claude.html): one chip, the picker under it on hover or focus.
    It tints this view and the session's sidebar row (settings.agentColors, the row's id). */
 body.tint { background: color-mix(in srgb, var(--cl-bg) 14%, var(--panel)); }
+/* The conversation color tints the messages' area, as an agent session's Terminal color tints its Chat view. */
+body.tint-t #log { background: color-mix(in srgb, var(--cl-term) 22%, var(--panel)); }
 .colorpick { position: relative; display: flex; }
 .colorpick[hidden] { display: none; }
 .chip-dot { width: 28px; height: 28px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
-.chip-dot::before { content: ''; width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); background: var(--chip, var(--ground)); }
-.colorpick .pop { position: absolute; top: 100%; right: -6px; z-index: 9; display: none; margin-top: 6px; padding: 10px;
+.chip-dot::before { content: ''; width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.25);
+  background: linear-gradient(90deg, var(--chip-w, var(--ground)) 50%, var(--chip-t, var(--ground)) 50%); }
+.colorpick .pop { position: absolute; top: 100%; right: -6px; z-index: 9; display: none; flex-direction: column; gap: 8px; margin-top: 6px; padding: 10px;
   border-radius: 10px; background: var(--ground); box-shadow: 0 0 0 1px var(--rule), 0 8px 24px rgb(0 0 0 / .3); }
 .colorpick .pop::before { content: ''; position: absolute; inset: -8px 0 auto; height: 8px; }  /* Keeps hover alive across the gap. */
 .colorpick:hover .pop, .colorpick:focus-within .pop { display: flex; }
+#color-on { align-self: flex-start; }
+#color-on button { padding: 2px 8px; font-size: 11.5px; }
 .colorpick .swatches { display: grid; grid-template-columns: repeat(6, 14px); gap: 7px; }
 .colorpick .swatches button { width: 14px; height: 14px; padding: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.15); }
 .colorpick .swatches button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--ink); }
@@ -87,7 +93,7 @@ body.tint { background: color-mix(in srgb, var(--cl-bg) 14%, var(--panel)); }
   <header>
     <h1 id="title">Ask</h1>
     <label id="think" title="Show what Hermit is thinking, live" hidden><input type="checkbox" id="think-on">Thinking</label>
-    <span class="colorpick" id="colorpick" hidden><button class="chip-dot" id="color-chip" type="button" aria-label="Session color" aria-haspopup="true" title="Color this session"></button><span class="pop"><span class="swatches" id="colors" role="group" aria-label="Session color"></span></span></span>
+    <span class="colorpick" id="colorpick" hidden><button class="chip-dot" id="color-chip" type="button" aria-label="Session colors" aria-haspopup="true" title="Color this session"></button><span class="pop"><span class="segmented" id="color-on" role="group" aria-label="Color"><button type="button" data-on="w" title="Color the whole view">Window</button><button type="button" data-on="t" title="Color the conversation">Chat</button></span><span class="swatches" id="colors" role="group" aria-label="Session color"></span></span></span>
     <button class="btn" id="new" type="button">New</button>
     <select id="model" aria-label="Model"></select>
     <button class="btn" id="refresh-models" type="button" title="Look for models again" aria-label="Refresh models">↻</button>
@@ -189,10 +195,13 @@ async function loadModels(st) {
   providers = chatList(st.settings, { hermitKey: st.claude?.hermitKey });
   const all = chatOrdered(await detectProviders(providers, ask), st.settings), found = all.filter((p) => p.models.length);
   const sel = $('model'), want = chat?.model || st.settings.chatModel;
-  sel.innerHTML = found.map((p) => `<optgroup label="${esc(p.kind === 'cli' ? p.name + ' (your subscription)' : p.name)}">${p.models.map((m) => `<option value="${esc(p.id + '|' + m)}">${esc(chatCore.sourceLabel(p, m))}</option>`).join('')}</optgroup>`).join('');
+  const opt = (p, m) => `<option value="${esc(p.id + '|' + m)}">${esc(chatCore.sourceLabel(p, m))}</option>`;
+  sel.innerHTML = found.map((p) => p.models.length === 1 ? opt(p, p.models[0]) : `<optgroup label="${esc(p.kind === 'cli' ? p.name + ' (your subscription)' : p.name)}">${p.models.map((m) => opt(p, m)).join('')}</optgroup>`).join('');
   if (!sel.options.length) sel.innerHTML = '<option value="">No models found</option>';
   if (sel.options[0].value) sel.value = defaultModel(found, want);
   sel.disabled = !sel.options[0].value;
+  // One model and nothing else to pick: the menu would only repeat the name.
+  sel.hidden = sel.options.length === 1 && !sel.disabled;
   const idle = all.find((p) => p.state === 'installed');
   // Claude Desktop alone: say Claude Code is what's missing, with its install command.
   const desk = all.find((p) => p.id === 'cli-claude' && p.state === 'missing' && /Claude app/.test(p.label || ''));
@@ -647,16 +656,29 @@ const colorKey = (st) => {
   const rows = (st?.claude?.items || []).filter((r) => r.url === 'roar://ui/chat.html#hermit=' + chat.oc.session);
   return (rows.find((r) => r.id === chat.id) || rows[0])?.id || chat.id;
 };
+// Which color the swatches set: the window's or the conversation's (stored as t, an agent session's terminal color).
+let colorChat = false;
+$('color-on').onclick = (e) => {
+  const b = e.target.closest('[data-on]');
+  if (!b) return;
+  colorChat = b.dataset.on === 't';
+  paintColor.redraw = true;
+  paintColor().finally(() => { paintColor.redraw = false; });
+};
 async function paintColor(st) {
   const on = !!chat?.oc?.attached;
   $('colorpick').hidden = !on;
-  if (!on) { document.body.classList.remove('tint'); return; }
+  if (!on) { document.body.classList.remove('tint', 'tint-t'); return; }
   try { st ||= await ask({ cmd: 'state' }).then((x) => typeof x === 'string' ? JSON.parse(x) : x); } catch { return; }
-  const w = clPair(st, colorKey(st)).w;
-  document.body.classList.toggle('tint', !!w);
-  document.body.style.setProperty('--cl-bg', w || 'transparent');
-  $('color-chip').style.setProperty('--chip', w || 'var(--ground)');
-  if (!$('colors').contains(document.activeElement))
+  const pair = clPair(st, colorKey(st)), w = colorChat ? pair.t : pair.w;
+  document.body.classList.toggle('tint', !!pair.w);
+  document.body.classList.toggle('tint-t', !!pair.t);
+  document.body.style.setProperty('--cl-bg', pair.w || 'transparent');
+  document.body.style.setProperty('--cl-term', pair.t || 'transparent');
+  $('color-chip').style.setProperty('--chip-w', pair.w || 'var(--ground)');
+  $('color-chip').style.setProperty('--chip-t', pair.t || 'var(--ground)');
+  for (const b of $('color-on').children) b.setAttribute('aria-pressed', String((b.dataset.on === 't') === colorChat));
+  if (!$('colors').contains(document.activeElement) || paintColor.redraw)
     $('colors').innerHTML = ['', ...CL_COLORS].map((x) => `<button type="button" data-color="${x}" aria-pressed="${x === w}" title="${x ? CL_COLOR_NAMES[x] : 'No color'}" aria-label="${x ? CL_COLOR_NAMES[x] : 'No color'}" style="background:${x || 'var(--ink-3)'}"></button>`).join('');
   else for (const b of $('colors').children) b.setAttribute('aria-pressed', String(b.dataset.color === w));
 }
@@ -665,7 +687,7 @@ $('colors').onclick = async (e) => {
   if (!b || !chat?.oc?.attached) return;
   // Read fresh: another view may have colored a session since this one last looked.
   const st = await ask({ cmd: 'state' }).then((x) => typeof x === 'string' ? JSON.parse(x) : x);
-  const key = colorKey(st), all = clColors(st), pair = { ...clPair(st, key), w: clHex(b.dataset.color) };
+  const key = colorKey(st), all = clColors(st), pair = { ...clPair(st, key), [colorChat ? 't' : 'w']: clHex(b.dataset.color) };
   if (pair.w || pair.t) all[key] = pair; else delete all[key];
   await ask({ cmd: 'settings.set', settings: { agentColors: JSON.stringify(all) } });
   paintColor();

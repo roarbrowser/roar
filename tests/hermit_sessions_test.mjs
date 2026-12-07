@@ -216,8 +216,19 @@ try {
   check(!!(await until(async () => (await colors())['hermit-card-t_run']?.w === '#0090ff', 3000)), 'a pick is saved for the row it was opened from: ' + JSON.stringify(await colors()));
   check(!!(await until(() => inChat(`document.body.classList.contains('tint') && getComputedStyle(document.body).getPropertyValue('--cl-bg').trim() === '#0090ff'`), 3000)), 'and tints the view');
   check(!!(await until(() => side(`(() => { const r = document.querySelector('[data-clid="hermit-card-t_run"]'); return !!r && r.classList.contains('tint') && r.style.getPropertyValue('--cl-bg') === '#0090ff'; })()`), 5000)), 'and the sidebar row shows it as its left bar');
+  // Chat: the second color tints the conversation, kept beside the window's.
+  await inChat(`document.querySelector('#color-on [data-on="t"]').click(); 1`);
+  check(!!(await until(() => inChat(`document.querySelector('#color-on [data-on="t"]').getAttribute('aria-pressed') === 'true'`), 2000)), 'Chat picks the conversation color');
+  await inChat(`document.querySelector('#colors [data-color="#46a758"]').click(); 1`);
+  check(!!(await until(async () => { const c = (await colors())['hermit-card-t_run']; return c?.w === '#0090ff' && c?.t === '#46a758'; }, 3000)), 'and saves it beside the window color: ' + JSON.stringify(await colors()));
+  check(!!(await until(() => inChat(`document.body.classList.contains('tint-t') && getComputedStyle(document.getElementById('log')).backgroundColor !== getComputedStyle(document.body).backgroundColor`), 3000)), 'and tints the conversation');
   await inChat(`document.querySelector('#colors [data-color=""]').click(); 1`);
-  check(!!(await until(async () => !(await colors())['hermit-card-t_run'] && await inChat(`!document.body.classList.contains('tint')`), 3000)), 'No color takes it away again');
+  await inChat(`document.querySelector('#color-on [data-on="w"]').click(); 1`);
+  await until(() => inChat(`document.querySelector('#color-on [data-on="w"]').getAttribute('aria-pressed') === 'true'`), 2000);
+  await inChat(`document.querySelector('#colors [data-color=""]').click(); 1`);
+  check(!!(await until(async () => !(await colors())['hermit-card-t_run'] && await inChat(`!document.body.classList.contains('tint') && !document.body.classList.contains('tint-t')`), 3000)), 'No color on both takes it away again');
+  // The Hermit row is the only model here: no menu repeating its name under a heading of its name.
+  check(await inChat(`(() => { const m = document.getElementById('model'); return m.options.length > 1 ? !m.querySelector('optgroup > option:only-child') : m.hidden && !m.querySelector('optgroup'); })()`), 'a one-model provider is a plain option, and a list of one shows no menu: ' + await inChat(`document.getElementById('model').outerHTML.slice(0, 300)`));
   if (process.env.SHOT) { const t = (await list()).find((x) => x.url.includes('chat.html#hermit-' + worker.id)); const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r)); const r = await new Promise((ok) => { ws.onmessage = (e) => ok(JSON.parse(e.data)); ws.send(JSON.stringify({ id: 1, method: 'Page.captureScreenshot' })); }); ws.close(); (await import('node:fs')).writeFileSync(process.env.SHOT, Buffer.from(r.result.data, 'base64')); }
   // A dropped stream comes back and catches up.
   for (const s of f.streams.filter((s) => !s.types.size)) s.res.destroy();
