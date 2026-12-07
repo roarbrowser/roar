@@ -65,6 +65,21 @@ textarea { flex: 1; resize: none; border: 0; background: none; color: var(--ink)
 .sources { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--rule); font-size: 12px; color: var(--ink-2); }
 .sources ol { margin: 2px 0 0; padding-left: 20px; }
 .sources a { overflow-wrap: anywhere; }
+/* A Hermit session's color, like an agent session's (claude.html): one chip, the picker under it on hover or focus.
+   It tints this view and the session's sidebar row (settings.agentColors, the row's id). */
+body.tint { background: color-mix(in srgb, var(--cl-bg) 14%, var(--panel)); }
+.colorpick { position: relative; display: flex; }
+.colorpick[hidden] { display: none; }
+.chip-dot { width: 28px; height: 28px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
+.chip-dot::before { content: ''; width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); background: var(--chip, var(--ground)); }
+.colorpick .pop { position: absolute; top: 100%; right: -6px; z-index: 9; display: none; margin-top: 6px; padding: 10px;
+  border-radius: 10px; background: var(--ground); box-shadow: 0 0 0 1px var(--rule), 0 8px 24px rgb(0 0 0 / .3); }
+.colorpick .pop::before { content: ''; position: absolute; inset: -8px 0 auto; height: 8px; }  /* Keeps hover alive across the gap. */
+.colorpick:hover .pop, .colorpick:focus-within .pop { display: flex; }
+.colorpick .swatches { display: grid; grid-template-columns: repeat(6, 14px); gap: 7px; }
+.colorpick .swatches button { width: 14px; height: 14px; padding: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.15); }
+.colorpick .swatches button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--ink); }
+.colorpick .swatches button[data-color=""] { background: linear-gradient(135deg, transparent 45%, var(--ink-3) 45% 55%, transparent 55%) !important; }
 </style>
 </head>
 <body>
@@ -72,6 +87,7 @@ textarea { flex: 1; resize: none; border: 0; background: none; color: var(--ink)
   <header>
     <h1 id="title">Ask</h1>
     <label id="think" title="Show what Hermit is thinking, live" hidden><input type="checkbox" id="think-on">Thinking</label>
+    <span class="colorpick" id="colorpick" hidden><button class="chip-dot" id="color-chip" type="button" aria-label="Session color" aria-haspopup="true" title="Color this session"></button><span class="pop"><span class="swatches" id="colors" role="group" aria-label="Session color"></span></span></span>
     <button class="btn" id="new" type="button">New</button>
     <select id="model" aria-label="Model"></select>
     <button class="btn" id="refresh-models" type="button" title="Look for models again" aria-label="Refresh models">↻</button>
@@ -94,6 +110,7 @@ textarea { flex: 1; resize: none; border: 0; background: none; color: var(--ink)
 </main>
 <script src="bridge.js"></script>
 <script src="chat-core.js"></script>
+<script src="cl-session.js"></script>
 <script src="agent-setup.js"></script>
 <script src="slash-mark.js"></script>
 <script src="dict-mic.js"></script>
@@ -469,6 +486,7 @@ function unfollow() {
 function follow(c) {
   unfollow();
   $('think').hidden = !c.oc?.attached;
+  paintColor();
   if (!c.oc?.attached) return;
   live = { chat: c, view: chatCore.opencodeView(c.oc.session), cards: new Map(), sent: [], wait: 1000, qid: 0, down: '', mine: false };
   // Until the first read answers: what the chat held.
@@ -622,6 +640,37 @@ document.addEventListener('visibilitychange', () => {
 });
 const hermitHash = () => /^#hermit=([\w-]{1,160})$/.exec(location.hash)?.[1];
 
+// A Hermit session's color is its sidebar row's: the session's own row, else the card it works for (a card opens its worker
+// session here). Kept in settings.agentColors as an agent session's is, so the row shows it as the same left bar.
+const colorKey = (st) => {
+  if (!chat?.oc?.attached) return '';
+  const rows = (st?.claude?.items || []).filter((r) => r.url === 'roar://ui/chat.html#hermit=' + chat.oc.session);
+  return (rows.find((r) => r.id === chat.id) || rows[0])?.id || chat.id;
+};
+async function paintColor(st) {
+  const on = !!chat?.oc?.attached;
+  $('colorpick').hidden = !on;
+  if (!on) { document.body.classList.remove('tint'); return; }
+  try { st ||= await ask({ cmd: 'state' }).then((x) => typeof x === 'string' ? JSON.parse(x) : x); } catch { return; }
+  const w = clPair(st, colorKey(st)).w;
+  document.body.classList.toggle('tint', !!w);
+  document.body.style.setProperty('--cl-bg', w || 'transparent');
+  $('color-chip').style.setProperty('--chip', w || 'var(--ground)');
+  if (!$('colors').contains(document.activeElement))
+    $('colors').innerHTML = ['', ...CL_COLORS].map((x) => `<button type="button" data-color="${x}" aria-pressed="${x === w}" title="${x ? CL_COLOR_NAMES[x] : 'No color'}" aria-label="${x ? CL_COLOR_NAMES[x] : 'No color'}" style="background:${x || 'var(--ink-3)'}"></button>`).join('');
+  else for (const b of $('colors').children) b.setAttribute('aria-pressed', String(b.dataset.color === w));
+}
+$('colors').onclick = async (e) => {
+  const b = e.target.closest('[data-color]');
+  if (!b || !chat?.oc?.attached) return;
+  // Read fresh: another view may have colored a session since this one last looked.
+  const st = await ask({ cmd: 'state' }).then((x) => typeof x === 'string' ? JSON.parse(x) : x);
+  const key = colorKey(st), all = clColors(st), pair = { ...clPair(st, key), w: clHex(b.dataset.color) };
+  if (pair.w || pair.t) all[key] = pair; else delete all[key];
+  await ask({ cmd: 'settings.set', settings: { agentColors: JSON.stringify(all) } });
+  paintColor();
+};
+
 (async () => {
   // #ask=<tab id>: opened by "Ask a model about this page" (⌘T with Model chat chosen); attach that tab, never another.
   const askId = /^#ask=(\d+)$/.exec(location.hash)?.[1];
@@ -662,7 +711,7 @@ const hermitHash = () => /^#hermit=([\w-]{1,160})$/.exec(location.hash)?.[1];
     else if (pageRefusal(picked())) note(pageRefusal(picked()));
   });
   // Tabs change while the chat is open; keep "Include this tab" pointing at the latest one.
-  setInterval(() => ask({ cmd: 'state' }).then((x) => pickWebTab(typeof x === 'string' ? JSON.parse(x) : x)).catch(() => {}), 5000);
+  setInterval(() => ask({ cmd: 'state' }).then((x) => { const s = typeof x === 'string' ? JSON.parse(x) : x; pickWebTab(s); paintColor(s); }).catch(() => {}), 5000);
 })();
 </script>
 </body>

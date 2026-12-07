@@ -209,6 +209,15 @@ try {
   check(!(await log()).includes('OTHER SESSION'), "none of another session's words");
   f.rename(worker.id, 'Fix the sign-in page');
   check(!!(await until(() => inChat(`document.getElementById('title').textContent === 'Fix the sign-in page' && document.title === 'Fix the sign-in page'`), 3000)), 'a rename shows at once');
+  // Its color, like an agent session's: a chip in the header; a pick tints the view and the card's sidebar row it was opened from.
+  check(!!(await until(() => inChat(`!document.getElementById('colorpick').hidden && document.querySelectorAll('#colors button').length === 12`), 3000)), 'a Hermit session has a color chip with the session swatches');
+  await inChat(`document.querySelector('#colors [data-color="#0090ff"]').click(); 1`);
+  const colors = async () => JSON.parse((await side(`ask({ cmd: 'state' }).then((s) => (typeof s === 'string' ? JSON.parse(s) : s).settings.agentColors || '{}')`)) || '{}');
+  check(!!(await until(async () => (await colors())['hermit-card-t_run']?.w === '#0090ff', 3000)), 'a pick is saved for the row it was opened from: ' + JSON.stringify(await colors()));
+  check(!!(await until(() => inChat(`document.body.classList.contains('tint') && getComputedStyle(document.body).getPropertyValue('--cl-bg').trim() === '#0090ff'`), 3000)), 'and tints the view');
+  check(!!(await until(() => side(`(() => { const r = document.querySelector('[data-clid="hermit-card-t_run"]'); return !!r && r.classList.contains('tint') && r.style.getPropertyValue('--cl-bg') === '#0090ff'; })()`), 5000)), 'and the sidebar row shows it as its left bar');
+  await inChat(`document.querySelector('#colors [data-color=""]').click(); 1`);
+  check(!!(await until(async () => !(await colors())['hermit-card-t_run'] && await inChat(`!document.body.classList.contains('tint')`), 3000)), 'No color takes it away again');
   if (process.env.SHOT) { const t = (await list()).find((x) => x.url.includes('chat.html#hermit-' + worker.id)); const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r)); const r = await new Promise((ok) => { ws.onmessage = (e) => ok(JSON.parse(e.data)); ws.send(JSON.stringify({ id: 1, method: 'Page.captureScreenshot' })); }); ws.close(); (await import('node:fs')).writeFileSync(process.env.SHOT, Buffer.from(r.result.data, 'base64')); }
   // A dropped stream comes back and catches up.
   for (const s of f.streams.filter((s) => !s.types.size)) s.res.destroy();
