@@ -643,6 +643,10 @@ class Controller {
   int TaskGroupFor(const std::string& owner, int space, const std::string& name, const std::string& url);
   bool HeldByTask(int group) const;
   void ReleaseAgentPages(const std::string& owner);  // Closes the tabs that connection opened.
+  // Settings > Agents > Where agents browse, as this Roar applies it: "any" (a headless Roar: the background one),
+  // "off" (the person's Roar set to In the background: agents get none of it) or "with-you" (the person's Roar,
+  // agents' tabs in their session).
+  std::string AgentScreenMode();
   bool cdp_on_ = false;                 // Whether the CDP HTTP port is listening now.
   std::unique_ptr<DictationEngine> dictation_;  // roar-dictate, started on first use.
   int dictation_gen_ = 0;               // Lines from an engine that was since stopped are dropped.

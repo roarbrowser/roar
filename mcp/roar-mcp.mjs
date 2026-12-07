@@ -42,6 +42,22 @@ const APP = process.env.ROAR_APP || (WIN ? dirname(process.execPath) : join(dirn
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Roar's data dir; pickPort moves it to the headless Roar's when that is the one used.
 let dataDir = process.env.ROAR_DATA_DIR || (WIN ? join(process.env.APPDATA || join(HOME, 'AppData', 'Roaming'), 'Roar') : join(HOME, 'Library/Application Support/Roar'));
+// The person's Roar, whose Settings > Agents > Where agents browse (agentHeadless) decides which Roar agents get.
+const MAIN_DATA = dataDir;
+// Read again whenever state.json changes, so flipping the setting moves a live session (refresh() below).
+// Unreadable counts as With you, the stricter of the two for the person's own Roar.
+let modeStamp = '', modeCache = false;
+const headlessSetting = () => {
+  const file = join(MAIN_DATA, 'state.json');
+  try {
+    const st = statSync(file), key = `${st.ino}:${st.mtimeMs}:${st.size}`;
+    if (key !== modeStamp) modeStamp = key, modeCache = JSON.parse(readFileSync(file, 'utf8')).settings?.agentHeadless === true;
+  } catch { modeStamp = '', modeCache = false; }
+  return modeCache;
+};
+// ROAR_CDP_PORT pins one Roar (tests, other instances): that Roar alone then applies the setting it has.
+const FIXED = !!process.env.ROAR_CDP_PORT;
+let HEADLESS = false;  // The mode this process connected in (pickPort).
 // This Roar launch's CDP token (<data>/cdp-token, 0600): its CDP port refuses clients without it.
 const cdpToken = () => { try { return readFileSync(join(dataDir, 'cdp-token'), 'utf8').trim(); } catch { return ''; } };
 const cdpHeaders = () => ({ 'X-Roar-Token': cdpToken() });
@@ -53,18 +69,18 @@ const up = async (port) => (await get(port, '/json/version')) !== null;
 const waitFor = async (check) => { for (let i = 0; i < 40 && !(await check()); i++) await sleep(500); };
 
 async function pickPort() {
-  const stateFile = join(dataDir, 'state.json');
-  let headless = false;
-  try { headless = JSON.parse(readFileSync(stateFile, 'utf8')).settings?.agentHeadless === true; } catch {}
+  const headless = HEADLESS = headlessSetting();
   const fixed = process.env.ROAR_CDP_PORT;
   // Roar writes its live port to <data>/cdp-port (ClaimInstance); point ROAR_DATA_DIR at Roar-<name> for another instance.
   let written = '';
   try { written = readFileSync(join(dataDir, 'cdp-port'), 'utf8').trim(); } catch {}
-  const port = fixed || (headless ? '9444' : (/^\d+$/.test(written) ? written : '9222'));
-  if (!fixed && headless) dataDir = join(HOME, '.roar-headless');
+  // The hidden Roar's port and data dir; tests point them at a scratch copy.
+  const hlPort = process.env.ROAR_MCP_HEADLESS_PORT || '9444', hlDir = process.env.ROAR_MCP_HEADLESS_DIR || join(HOME, '.roar-headless');
+  const port = fixed || (headless ? hlPort : (/^\d+$/.test(written) ? written : '9222'));
+  if (!fixed && headless) dataDir = hlDir;
   const bin = WIN ? join(APP, 'Roar.exe') : join(APP, 'Contents/MacOS/Roar');
   if (!fixed && headless && !(await up(port))) {
-    const data = join(HOME, '.roar-headless');
+    const data = hlDir;
     mkdirSync(data, { recursive: true });
     spawn(bin, ['--headless=new'], { env: { ...process.env, ROAR_DATA_DIR: data, ROAR_CDP_PORT: port }, stdio: 'ignore', detached: true }).unref();
     await waitFor(() => up(port));
@@ -131,7 +147,7 @@ Use Roar whenever a task touches the web: opening, reading or checking a page, s
 - Pages you open appear as tabs in the person's sidebar, in the space set by use_profile, which applies to this session only. Only spaces the person allows agents in can be used; ghost tabs are hidden from agents.
 - You see and act only on pages you opened and the person's own tabs; other agents' pages are off-limits.
 - Every page you open for a task, and every link it opens, sits in one tab group; name it with group on your first new_page (2 to 4 words). Later names do not make another group. The task ends with your "done" card.
-- Open pages in the background unless the person should see them. Roar closes every page you opened when you post a "done" notify_user, when you stay idle, and when this session ends; close them sooner when you no longer need them.
+- Open pages in the background unless the person should see them. Where they open follows the person's Roar setting: With you puts them in the person's own Roar, signed in as them; In the background puts them in a separate hidden Roar with none of their logins or tabs. Roar closes every page you opened when you post a "done" notify_user, when you stay idle, and when this session ends; close them sooner when you no longer need them.
 - notify_user puts a card in Roar's sidebar: use level "done" when a long task finishes, "needs_you" when you are blocked.
   Write title and body as one or two plain sentences for a person: no code, markdown, logs, paths or ids.
 - ask_user asks the person a question with buttons in Roar and waits for the answer; use it when you cannot go on without a decision.
@@ -251,7 +267,7 @@ async function bridgeAsk(payload, timeoutMs) {
         try { r = JSON.parse(ev.data); } catch { return; }  // Not ours to answer; the timer still runs.
         if (r.id !== 1) return;
         clearTimeout(timer);
-        if (r.result?.exceptionDetails) fail(new Error(r.result.exceptionDetails.exception?.description || 'Roar refused the alert'));
+        if (r.result?.exceptionDetails) fail(new Error(String(r.result.exceptionDetails.exception?.description || 'Roar refused the alert').replace(/^Error: /, '')));
         else ok(r.result?.result?.value);
       };
       ws.onclose = () => { clearTimeout(timer); fail(new Error('Roar closed the connection')); };
@@ -300,6 +316,24 @@ async function hideForeign(msg) {
     c.text = c.text.replace(PAGE_LINE, (line, id, u1, u2) => owned.has(Number(id)) || !foreign.has(u1 || u2) ? line : '\0').replace(/\0\n?/g, '');
 }
 const fail = (id, e) => out({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: String(e.message || e) }], isError: true } });
+
+// Where agents browse, enforced on every browser tool call. Roar answers for itself (agent.screen): "any" in the hidden
+// Roar, "off" in the person's Roar set to In the background, "with-you" there otherwise (tabs in their session).
+const OFF = 'Roar is set to let agents browse only in the background, in a separate hidden Roar, so the person\'s own Roar is off-limits. Reconnect the Roar MCP server (for example /mcp) to continue there.';
+const SWITCHED = 'The person just changed where agents browse in Roar; this session is moving to the Roar that setting picks, and pages from before were closed. Call the tool again.';
+// A Roar older than this check (a hidden one still running from before an update) doesn't know agent.screen:
+// it is only trusted when it is the hidden Roar, which has nobody to watch.
+const screenAsk = (payload) => sidebarAsk({ cmd: 'agent.screen', owner: OWNER, ...payload }, 5000).catch((e) => {
+  if (/not available to agents/.test(e.message) && HEADLESS && !FIXED) return 'any';
+  throw /not available to agents/.test(e.message) ? new Error('This Roar is older than its MCP server: quit and reopen Roar, then try again.') : e;
+});
+const screenMode = () => screenAsk({});
+// This process connected in one mode; the setting has since flipped and only the first roar-mcp can move the session.
+const switched = () => !FIXED && headlessSetting() !== HEADLESS;
+// Every browser tool: the person's Roar set to In the background is off-limits whatever the CDP port allows.
+async function modeGate() {
+  if (await screenMode() === 'off') throw new Error(OFF);
+}
 
 async function callOwn(id, name, args) {
   try {
@@ -378,6 +412,8 @@ async function shutdown(code) {
 // A refreshed roar-mcp is only signalled by the one above it, which still owns the connection and cleans it up.
 const INNER = !!process.env.ROAR_MCP_INNER;
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => INNER ? (rmSync(cdpConfig, { force: true }), process.exit(0)) : shutdown(0));
+// The outer roar-mcp moved the session after a Where agents browse flip: close this one's pages in its Roar, then go.
+if (INNER && !WIN) process.on('SIGUSR2', () => { release().finally(() => { rmSync(cdpConfig, { force: true }); process.exit(0); }); });
 // Stops a process this one started, and with group its whole tree (its own process group; /T on Windows):
 // SIGTERM, then SIGKILL for whatever is left after 3 s.
 async function stop(p, group) {
@@ -420,14 +456,26 @@ const stamp = () => { try { const s = statSync(process.execPath); return `${s.in
 let born = stamp(), bornToken = launchToken;
 let inner = null, initLine = '';
 // A relaunched Roar has a new CDP token, which the child's connection can't pick up: hand over the same way.
-const stale = () => (born && stamp() !== born) || (bornToken && cdpToken() && cdpToken() !== bornToken);
+// And a flipped Where agents browse setting: the session moves to the Roar it picks (its pages in the old one close).
+const stale = () => (born && stamp() !== born) || (bornToken && cdpToken() && cdpToken() !== bornToken) || modeFlip();
+let liveMode = HEADLESS;  // The mode the session's current Roar was picked in (the inner's, once refreshed).
+const modeFlip = () => !FIXED && headlessSetting() !== liveMode;
 // Also polled: after an update the client's next request may already be a call to a tool only the new build has.
 // Only the first roar-mcp refreshes: each refresh replaces its one inner process, so they never nest.
 if (!INNER) setInterval(() => { if (initLine && stale()) refresh(); }, 15000).unref();
 function refresh() {
+  const flipped = modeFlip();
+  liveMode = headlessSetting();
   born = stamp(), bornToken = cdpToken() || bornToken;
   // The old inner (or, the first time, this one's own child) works for the Roar that went away: its tree goes.
-  if (inner) stop(inner, true); else stop(child);
+  // After a mode flip that Roar is still up, so the pages opened there close first.
+  if (flipped && inner && !WIN) {
+    const old = inner;
+    old.removeAllListeners('exit');
+    try { old.kill('SIGUSR2'); } catch {}
+    setTimeout(() => stop(old, true), 4000).unref();
+  } else if (inner) stop(inner, true);
+  else { if (flipped) release(); stop(child); }
   // Detached: its own process group, so stop() reaches its chrome-devtools-mcp too.
   inner = spawn(process.execPath, compiled ? args : [process.argv[1], ...args], { stdio: ['pipe', 'pipe', 'inherit'], detached: !WIN, env: { ...process.env, ROAR_MCP_PPID: PPID, ROAR_MCP_OWNER: OWNER, ROAR_MCP_TOKEN: TOKEN, ROAR_MCP_INNER: '1' } });
   inner.on('exit', (code) => shutdown(code ?? 0));
@@ -490,6 +538,8 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   if (msg.method === 'notifications/cancelled' && pending.has(msg.params?.requestId)) expire(pending.get(msg.params.requestId));
   if (msg.method === 'tools/call' && TOOLS.some((t) => t.name === msg.params?.name))
     return void callOwn(msg.id, msg.params.name, msg.params.arguments || {});
+  // A browser tool after the setting flipped, in a process that can't move the session: refused, never run in the old Roar.
+  if (msg.method === 'tools/call' && switched()) return void fail(msg.id, new Error(SWITCHED));
   // A browser tool waits for the profile; shortcut: calls behind an ask may reach the child out of order.
   // Tabs open in the background unless the agent says otherwise.
   if (msg.method === 'tools/call') lastCall = Date.now();
@@ -514,7 +564,11 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     else drive(a.pageId !== undefined ? pages.get(a.pageId) : selected);
   }
   if (msg.method === 'tools/call' && msg.params?.name === 'new_page')
-    return void (newChain = newChain.then(() => ensureProfile().then((sp) => claimSpace(sp, msg.group, msg.pageUrl)).then(
+    return void (newChain = newChain.then(() => ensureProfile().then(async (sp) => {
+      const m = await screenMode();
+      if (m === 'off') throw new Error(`Not opened: ${OFF}`);
+      return claimSpace(sp, msg.group, msg.pageUrl);
+    }).then(
       () => new Promise((done) => { newIds.set(msg.id, done); child.stdin.write(line + '\n'); }),
       (e) => fail(msg.id, e))));
   // Every other page tool acts on a page this connection may use (its pageId, else the selected page).
@@ -524,11 +578,12 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       if (!owned.has(id) && !mayUse(id, await foreignUrls())) throw new Error(Number.isNaN(id)
         ? 'No page selected yet: open one with new_page, or pick one from list_pages with select_page.'
         : `Page ${id} is not yours to use: open your own with new_page (see list_pages).`);
+      await modeGate();
       if (msg.params.name === 'take_screenshot') await keepPainted(msg.id, pages.get(id));
       child.stdin.write(line + '\n');
     }).catch((e) => fail(msg.id, e));
   }
   if (msg.method === 'tools/call')
-    return void ensureProfile().then(() => child.stdin.write(line + '\n'), (e) => fail(msg.id, e));
+    return void ensureProfile().then(modeGate).then(() => child.stdin.write(line + '\n'), (e) => fail(msg.id, e));
   child.stdin.write(line + '\n');
 }).on('close', () => { child.stdin.end(); inner?.stdin.end(); setTimeout(() => shutdown(0), 2000).unref(); });  // child 'exit' normally shuts down first

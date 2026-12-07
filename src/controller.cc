@@ -1924,6 +1924,8 @@ int Controller::OpenTargetTab(const std::string& url) {
   bool roar = url.size() >= 5 && std::equal(url.begin(), url.begin() + 5, "roar:",
                                             [](char a, char b) { return std::tolower((unsigned char)a) == b; });
   if (!win_->shell || space < 0 || roar) return -1;
+  // Where agents browse is In the background: the person's Roar opens no tab for any agent.
+  if (AgentScreenMode() == "off") return -1;
   // Agents' tabs open in the background; roar-mcp sends agent.front when the agent opened it for the person.
   int id = NewTab(url, false, false, 0, space);
   // The tab's browser exists once its window does; it gets its window now, unshown
@@ -2015,6 +2017,13 @@ void Controller::ReleaseAgentPages(const std::string& owner) {
   PushSidebar();
 }
 
+std::string Controller::AgentScreenMode() {
+  // Test runs (ROAR_UI_CDP=1) can drive a headless scratch Roar as if it were the person's.
+  static const bool as_person = UiCdpForTests() && getenv("ROAR_TEST_AS_PERSON") && std::string(getenv("ROAR_TEST_AS_PERSON")) == "1";
+  if (platform::Headless() && !as_person) return "any";
+  return State::Get().settings.agent_headless ? "off" : "with-you";
+}
+
 bool Controller::UiCdpForTests() {
   static const bool on = getenv("ROAR_UI_CDP") && std::string(getenv("ROAR_UI_CDP")) == "1";
   return on;
@@ -2055,6 +2064,9 @@ bool Controller::AgentMayReach(int browser_id, const std::string& profile_path, 
   if (it != browsers_.end() && IsUiBrowser(it->second)) {
     return UiCdpForTests() || (hint_ && hint_->GetBrowser() && hint_->GetBrowser()->IsSame(it->second));
   }
+  // Where agents browse is In the background: the person's Roar shows agents none of its pages or workers
+  // (roar-mcp uses the separate hidden Roar). The bridge above stays, so roar-mcp can say why.
+  if (AgentScreenMode() == "off") return false;
   // Roar pages opened as tabs (Settings, history, a Claude session...) run privileged commands too.
   if (it != browsers_.end() && !UiCdpForTests()) {
     Tab* t = FindTabByBrowser(it->second);
@@ -5937,14 +5949,15 @@ bool Controller::HandleQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> 
   // The bridge page runs only what roar-mcp needs, none of which lists tabs.
   if (trusted && hint_ && hint_->GetBrowser() && hint_->GetBrowser()->IsSame(browser) && cmd != "agent.notify" &&
       cmd != "agent.expire" && cmd != "agent.spaces" && cmd != "agent.space" && cmd != "agent.group" && cmd != "agent.release" && cmd != "agent.front" &&
-      cmd != "agent.drive" && cmd != "agent.paint" && cmd != "agent.rename" && cmd != "agent.hello") {
+      cmd != "agent.drive" && cmd != "agent.paint" && cmd != "agent.rename" && cmd != "agent.hello" && cmd != "agent.screen") {
     callback->Failure(403, "not available to agents");
     return true;
   }
   // Owner pids are guessable: a roar-mcp connection proves its owner with the token Roar handed it first.
   if (trusted && hint_ && hint_->GetBrowser() && hint_->GetBrowser()->IsSame(browser) &&
       (cmd == "agent.hello" || cmd == "agent.spaces" || cmd == "agent.space" || cmd == "agent.group" || cmd == "agent.release" ||
-       cmd == "agent.expire" || cmd == "agent.drive" || cmd == "agent.paint" || cmd == "agent.front" || cmd == "agent.rename")) {
+       cmd == "agent.expire" || cmd == "agent.drive" || cmd == "agent.paint" || cmd == "agent.front" || cmd == "agent.rename" ||
+       cmd == "agent.screen")) {
     std::string owner = msg->GetString("owner").ToString();
     if (owner.empty()) return callback->Failure(403, "owner is required: update roar-mcp"), true;
     auto it = mcp_tokens_.find(owner);
@@ -6700,6 +6713,9 @@ bool Controller::HandleQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> 
       if (t.url == url && t.window && !t.ghost && sp && sp->agents) platform::PaintHidden(t.window->GetWindowHandle(), 1500);
     }
     callback->Success("");
+  } else if (cmd == "agent.screen") {
+    // roar-mcp asks before each browser tool call which Roar this is (AgentScreenMode).
+    callback->Success(AgentScreenMode());
   } else if (cmd == "agent.space") {
     // A roar-mcp connection's space for the new_page it sends next; "busy" while another connection's claim stands.
     Space* sp = State::Get().FindSpace(int_arg("id"));
@@ -6707,6 +6723,8 @@ bool Controller::HandleQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> 
     std::string owner = msg->GetString("owner").ToString();
     if (owner.empty()) return callback->Failure(1, "owner is required"), true;
     if (target_claim_.expires > NowSeconds() && target_claim_.owner != owner) return callback->Success("busy"), true;
+    if (AgentScreenMode() == "off")
+      return callback->Failure(1, "Not opened: Roar is set to let agents browse only in the background, in a separate hidden Roar. Reconnect the Roar MCP server to use it."), true;
     target_claim_ = {owner, sp->id, NowSeconds() + 5, msg->GetString("group").ToString().substr(0, 80), msg->GetString("url").ToString()};
     callback->Success("");
   } else if (cmd == "agent.group") {

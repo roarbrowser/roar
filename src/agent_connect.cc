@@ -686,7 +686,7 @@ Use Roar whenever a task touches the web: opening, reading or checking a page, s
 - Pages you open appear as tabs in the person's sidebar, in the space set by use_profile, which applies to this session only. Only spaces the person allows agents in can be used; ghost tabs are hidden from agents.
 - You see and act only on pages you opened and the person's own tabs; other agents' pages are off-limits.
 - Every page you open for a task, and every link it opens, sits in one tab group; name it with group on your first new_page (2 to 4 words). Later names do not make another group. The task ends with your "done" card.
-- Open pages in the background unless the person should see them. Roar closes every page you opened when you post a "done" notify_user, when you stay idle, and when this session ends; close them sooner when you no longer need them.
+- Open pages in the background unless the person should see them. Where they open follows the person's Roar setting: With you puts them in the person's own Roar, signed in as them; In the background puts them in a separate hidden Roar with none of their logins or tabs. Roar closes every page you opened when you post a "done" notify_user, when you stay idle, and when this session ends; close them sooner when you no longer need them.
 - notify_user puts a card in Roar's sidebar: use level "done" when a long task finishes, "needs_you" when you are blocked.
   Write title and body as one or two plain sentences for a person: no code, markdown, logs, paths or ids.
 - ask_user asks the person a question with buttons in Roar and waits for the answer; use it when you cannot go on without a decision.

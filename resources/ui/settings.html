@@ -649,8 +649,8 @@ function apply(s) {
   $('au-note').textContent = st.updaterOn ? 'Once a day.' : 'Updates are off in test and headless instances.';
   $('au-beta-note').textContent = 'New builds most days, before they reach everyone. Off: one tested update a week.' + (/Win/.test(navigator.platform) ? ' Applies the next time Roar starts.' : '');
   $('mode-note').textContent = st.agentHeadless
-    ? 'Agents get a separate, hidden Roar with its own profile: none of your logins, nothing in this window.'
-    : 'Agents open tabs here, signed in as you, so you can watch.';
+    ? 'Agents get a separate, hidden Roar with its own profile: none of your logins, and they can\'t open, see or use any tab in this window.'
+    : 'Agents open tabs here, in your session and signed in as you, so you can watch. They never use the hidden Roar.';
   // Only a build without Roar's CEF patch needs a relaunch to apply it.
   $('cdp-relaunch').hidden = st.cdpLive || st.cdpEnabled === st.cdpOn;
   notifyShow(st);
