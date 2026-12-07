@@ -7,9 +7,25 @@
 <style>
 /* One agent session (any hooked CLI), live: its terminal screen (tmux) and a reply box. */
 body { background: var(--panel); margin: 0; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
-header { display: flex; align-items: center; gap: 10px; padding: 14px 20px 10px; }
-h1 { margin: 0; font: 800 22px/1.1 var(--round); letter-spacing: -.01em; }
-.state { font-size: 12px; color: var(--ink-3); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The header sizes itself to this pane, not the window (side by side and portrait screens make it narrow): the title
+   keeps one line with an ellipsis, the controls drop to a second row when both don't fit, and below the width
+   their labels need they become icons. Labels never wrap and every control stays at least 28 px tall. */
+header { container: head / inline-size; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 14px 20px 10px; }
+.head-title { display: flex; align-items: center; gap: 10px; flex: 1 1 260px; min-width: 0; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; max-width: 100%; }
+.tools > * { flex: none; }
+.tools button { white-space: nowrap; }
+.tools .btn { min-height: 32px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.tools .segmented button { min-height: 28px; }
+.tools .ico { display: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+@container head (max-width: 700px) {
+  h1 { font-size: 18px; }
+  .tools .btn { width: 32px; padding: 0; }
+  .tools .ico { display: block; }
+  .tools .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+h1 { margin: 0; font: 800 22px/1.2 var(--round); letter-spacing: -.01em; flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.state { font-size: 12px; color: var(--ink-3); flex: 1 1 0; min-width: 4em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ink-3); flex: none; }
 .dot.working, .dot.starting { background: var(--ok); } .dot.needs_you { background: var(--mane); }
 pre { flex: 1; margin: 0 20px; padding: 14px 16px; overflow: auto; border-radius: 10px; background: #15100c; color: #eadfd2; font: 12.5px/1.45 var(--mono); white-space: pre; }
@@ -45,7 +61,9 @@ body.tint-t #chat { background: color-mix(in srgb, var(--cl-term) 22%, var(--pan
 #color-on button { padding: 2px 8px; font-size: 11.5px; }
 /* One chip (window color left, terminal right); hover or focus opens the picker under it. */
 .colorpick { position: relative; display: flex; }
-.chip-dot { width: 18px; height: 18px; padding: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.25);
+/* A 28 px target around the 18 px chip. */
+.chip-dot { width: 28px; height: 28px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
+.chip-dot::before { content: ''; width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.25);
   background: linear-gradient(90deg, var(--chip-w, var(--ground)) 50%, var(--chip-t, var(--ground)) 50%); }
 .colorpick .pop { position: absolute; top: 100%; right: -6px; z-index: 9; display: none; flex-direction: column; gap: 8px; margin-top: 6px; padding: 10px;
   border-radius: 10px; background: var(--ground); box-shadow: 0 0 0 1px var(--rule), 0 8px 24px rgb(0 0 0 / .3); }
@@ -115,7 +133,7 @@ details.chip ul { margin: 6px 0 0; padding-left: 26px; font: 12px/1.5 var(--mono
 </style>
 </head>
 <body>
-<header><span class="dot" id="dot" aria-hidden="true"></span><span id="icon"></span><h1 id="name">Agent session</h1><span class="state" id="state" role="status"></span><span id="tsize"></span><span class="segmented" id="view" role="group" aria-label="View"><button type="button" data-view="chat" title="The conversation as a chat">Chat</button><button type="button" data-view="terminal" title="The live terminal, with every key">Terminal</button></span><span class="colorpick"><button class="chip-dot" id="color-chip" aria-label="Session colors" aria-haspopup="true"></button><span class="pop"><span class="segmented" id="color-on" role="group" aria-label="Color"><button data-on="w" title="Color the whole view">Window</button><button data-on="t" title="Color the terminal, or the conversation in Chat view">Terminal</button></span><span class="swatches" id="colors" role="group" aria-label="Session color"></span></span></span><button class="btn" id="attach">Send tab</button><button class="btn" id="beside" title="Split this view beside the web page you used last">Side by side</button><button class="btn" id="focus" title="Bring its terminal window to the front">Terminal</button><button class="btn" id="end" title="End this session (closes its terminal)">End</button></header>
+<header><div class="head-title"><span class="dot" id="dot" aria-hidden="true"></span><span id="icon"></span><h1 id="name">Agent session</h1><span class="state" id="state" role="status"></span></div><div class="tools"><span id="tsize"></span><span class="segmented" id="view" role="group" aria-label="View"><button type="button" data-view="chat" title="The conversation as a chat">Chat</button><button type="button" data-view="terminal" title="The live terminal, with every key">Terminal</button></span><span class="colorpick"><button class="chip-dot" id="color-chip" aria-label="Session colors" aria-haspopup="true"></button><span class="pop"><span class="segmented" id="color-on" role="group" aria-label="Color"><button data-on="w" title="Color the whole view">Window</button><button data-on="t" title="Color the terminal, or the conversation in Chat view">Terminal</button></span><span class="swatches" id="colors" role="group" aria-label="Session color"></span></span></span><button class="btn" id="attach"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 7.5 8.2 12.8a3.4 3.4 0 0 1-4.9-4.9l5.9-5.9a2.3 2.3 0 0 1 3.2 3.2L6.6 11a1.1 1.1 0 0 1-1.6-1.6l5-5"/></svg><span class="lbl">Send tab</span></button><button class="btn" id="beside" title="Split this view beside the web page you used last"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M8 3v10"/></svg><span class="lbl">Side by side</span></button><button class="btn" id="focus" title="Bring its terminal window to the front"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="m5 6.5 2 1.5-2 1.5M8.5 10H11"/></svg><span class="lbl">Terminal</span></button><button class="btn" id="end" title="End this session (closes its terminal)"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v5M4.8 4.6a4.5 4.5 0 1 0 6.4 0"/></svg><span class="lbl">End</span></button></div></header>
 <p class="status" id="chat-off" role="note" hidden></p>
 <pre id="screen" aria-live="off" aria-label="Terminal: click it and type to the agent"></pre>
 <textarea id="tin" aria-label="Type to the agent" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
@@ -158,7 +176,7 @@ async function meta() {
   document.title = `${c.project} · ${agentName(c)}`;
   $('icon').innerHTML = agentIcon(c, 18);
   $('icon').title = agentName(c);
-  $('name').textContent = c.project;
+  $('name').textContent = $('name').title = c.project;  // Cut with an ellipsis when narrow; the tooltip has it all.
   // Window and terminal each have their own color; the switch picks which one the dots set.
   const pair = clPair(s, c.id), tint = colorTerm ? pair.t : pair.w;
   document.body.classList.toggle('tint', !!pair.w);
@@ -288,27 +306,39 @@ const shownError = (out) => {
 };
 
 let busy = false;
-// Scales the mirrored screen so its widest line fits the pane (side by side makes it narrow).
+// Scales the mirrored screen so its widest line fits the pane (side by side makes it narrow), between the chosen
+// size (termPx) and a floor that moves with it. When Roar can't resize the tmux window (a terminal is attached, or
+// the session isn't in tmux) its lines can be far wider than the pane; the floor keeps A+/A− working there, and
+// the wider lines scroll sideways. It used to be a fixed 8 px, so a clamped screen ignored A+/A− entirely.
 function fit() {
   const pre = $('screen'), cols = Math.max(40, ...pre.textContent.split('\n').map((l) => l.length));
   const w = pre.clientWidth - 32;  // padding
-  if (w > 0) pre.style.fontSize = Math.max(8, Math.min(termPx, w / (cols * 0.6))) + 'px';
+  if (w > 0) pre.style.fontSize = Math.min(termPx, Math.max(termPx * 0.64, w / (cols * charW))) + 'px';
 }
-addEventListener('resize', fit);
 // Text size (text-size.js): the terminal's font, and the whole conversation zoomed to match.
 let termPx = 12.5;
+// The mono font's advance per px of size (SF Mono is ~0.6), measured so the column math matches what's drawn.
+const charW = (() => {
+  const s = Object.assign(document.createElement('span'), { textContent: 'M'.repeat(10) });
+  s.style.cssText = 'position:absolute;visibility:hidden;font:100px var(--mono);white-space:pre';
+  document.body.append(s);
+  const w = s.getBoundingClientRect().width / 1000;
+  s.remove();
+  return w > 0.4 && w < 0.8 ? w : 0.6;
+})();
 // The agent's tmux window follows this view's size (claude-ctl resize), so a fullscreen CLI gets every row we can show.
 let sentSize = '', sizeTimer = 0;
 function sizePane() {
   const pre = $('screen');
   if (pre.hidden || view === 'chat' || !session?.term?.tmux) return;
-  const cols = Math.floor((pre.clientWidth - 32) / (termPx * 0.6)), rows = Math.floor((pre.clientHeight - 28) / (termPx * 1.45));
+  const cols = Math.floor((pre.clientWidth - 32) / (termPx * charW)), rows = Math.floor((pre.clientHeight - 28) / (termPx * 1.45));
   const size = `${cols}x${rows}`;
   if (cols < 20 || rows < 5 || size === sentSize) return;
   sentSize = size;
   clSession.ctl(id, 'resize', size);
 }
-addEventListener('resize', () => { clearTimeout(sizeTimer); sizeTimer = setTimeout(sizePane, 300); });
+// The pane's own size, not the window's: the header wrapping to two rows or a split changes it too.
+new ResizeObserver(() => { fit(); clearTimeout(sizeTimer); sizeTimer = setTimeout(sizePane, 300); }).observe($('screen'));
 
 // tmux's SGR colors (capture-pane -e) as spans, so the mirror reads like the real terminal.
 // OSC strings end with BEL or ST (ESC \); Claude Code's OSC 8 links come through tmux with ST. Only their text stays.
@@ -373,9 +403,10 @@ keys.onclick = async (e) => {
 $('focus').onclick = async () => shownError(await clSession.ctl(id, 'focus'));
 $('end').onclick = async () => {
   if (!confirm('End this session? Its terminal closes and the agent stops.')) return;
-  $('end').disabled = true; $('end').textContent = 'Ending…';
+  const lbl = $('end').querySelector('.lbl');  // Not the button's text: that would drop its icon.
+  $('end').disabled = true; lbl.textContent = 'Ending…';
   const failed = shownError(await clSession.ctl(id, 'quit'));
-  $('end').disabled = false; $('end').textContent = 'End';
+  $('end').disabled = false; lbl.textContent = 'End';
   if (!failed) meta();
 };
 // Terminal view: the terminal is the input. Keys go through #tin (a hidden textarea, so paste, dictation and IME
