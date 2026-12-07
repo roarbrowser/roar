@@ -872,5 +872,15 @@ You only need the DMG. The other files are source code that Roar's open-source l
       <description><![CDATA[Agent session view fits narrow and portrait panes: the title stays on one line, the buttons stop wrapping and turn into icons when narrow, and A+/A- now change the terminal text size.]]></description>
       <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.44.5/Roar-1.44.5.dmg" type="application/octet-stream" sparkle:edSignature="zEfJ4xYjg3X6dwidlUlAx1AJ9XbDB8USSYwfx9nT66QQ7ZXruCBJ5Jf9y7HpcXBzNx+rjksJVeljru3WkQQ4Ag==" length="217408230"/>
     </item>
+    <item>
+      <title>1.45.0</title>
+      <pubDate>Mon, 07 Dec 2026 02:25:52 +0000</pubDate>
+      <sparkle:channel>beta</sparkle:channel>
+      <sparkle:version>14500</sparkle:version>
+      <sparkle:shortVersionString>1.45.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Hermit chats can have a color, like agent sessions: pick it from the dot in the chat header; it tints the chat and its sidebar row.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.45.0/Roar-1.45.0.dmg" type="application/octet-stream" sparkle:edSignature="Y5SQ0+ltXtITTigLYdWlBPf833uJKkR1xcRgJ0sH9K+34r58347rxxzy3j7Cm88AbrD99FmYNw1lgMeWTNq9Cw==" length="217410024"/>
+    </item>
   </channel>
 </rss>
