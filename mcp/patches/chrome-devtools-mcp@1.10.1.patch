@@ -1,14 +1,67 @@
 diff --git a/node_modules/chrome-devtools-mcp/.bun-tag-55c397e600d424e4 b/.bun-tag-55c397e600d424e4
 new file mode 100644
 index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/node_modules/chrome-devtools-mcp/.bun-tag-6943686d63e54b44 b/.bun-tag-6943686d63e54b44
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/node_modules/chrome-devtools-mcp/.bun-tag-9f041f9b2bdb47ca b/.bun-tag-9f041f9b2bdb47ca
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 diff --git a/node_modules/chrome-devtools-mcp/.bun-tag-a584b78de8b4508d b/.bun-tag-a584b78de8b4508d
 new file mode 100644
 index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 diff --git a/node_modules/chrome-devtools-mcp/.bun-tag-b93adfaeaeb47698 b/.bun-tag-b93adfaeaeb47698
 new file mode 100644
 index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/build/src/McpContext.js b/build/src/McpContext.js
+index dda22a08815a131cdc8182b48ec8f433d555352a..5893be5a41ce1cf773acf4c5bfbb6a73a7e00025 100644
+--- a/build/src/McpContext.js
++++ b/build/src/McpContext.js
+@@ -15,6 +15,7 @@ import { Locator, } from './third_party/index.js';
+ import { CLOSE_PAGE_ERROR } from './tools/ToolDefinition.js';
+ import { getTempFilePath, resolveCanonicalPath } from './utils/files.js';
+ import { isAllowedUrl } from './utils/url.js';
++import { roarActedWithin } from './utils/roarDomains.js';
+ // Page ids are handed out from a process-wide counter so they stay unique
+ // across all contexts, in particular across browser reconnects. An id issued
+ // before a reconnect then fails to resolve instead of hitting an unrelated
+@@ -80,6 +81,10 @@ export class McpContext {
+         this.#isolatedContexts.clear();
+     }
+     #onTargetCreated = async (target) => {
++        // Roar: a page that opens while this connection acts or within 5 s after (a pop-up or tab it
++        // opened) is the agent's, as is a pop-up of a page it records: those record from the start
++        // (McpPage.roarRecord).
++        const acting = roarActedWithin(5000);
+         try {
+             const url = target.url();
+             if (!isAllowedUrl(url, {
+@@ -91,7 +96,13 @@ export class McpContext {
+             if (!page) {
+                 return;
+             }
+-            void this.#createMcpPage(page);
++            const opener = target.opener();
++            const openerPage = opener &&
++                this.#mcpPages.values().find(mcpPage => mcpPage.pptrPage.target() === opener);
++            const mcpPage = await this.#createMcpPage(page);
++            if (acting || openerPage?.roarRecording) {
++                void mcpPage.roarRecord();
++            }
+         }
+         catch (err) {
+             this.logger?.('Error handling targetcreated', err);
+@@ -216,6 +227,8 @@ export class McpContext {
+             page = await this.browser.newPage({ background });
+         }
+         const mcpPage = await this.#createMcpPage(page);
++        // Roar: record the agent's own page from before its first navigation (McpPage.roarRecord).
++        await mcpPage.roarRecord();
+         await this.createPagesSnapshot();
+         this.selectPage(mcpPage);
+         return mcpPage;
 diff --git a/build/src/McpPage.js b/build/src/McpPage.js
-index 3be93a33ad4afb206223290c96fd8749cd49a131..47d35b02fbaad8c0703b9b19e144e2fefb2da353 100644
+index 3be93a33ad4afb206223290c96fd8749cd49a131..1bdd1bd2ebdfda410f9077ba4f4d2c78e1f7b361 100644
 --- a/build/src/McpPage.js
 +++ b/build/src/McpPage.js
 @@ -3,6 +3,7 @@
@@ -27,26 +80,93 @@ index 3be93a33ad4afb206223290c96fd8749cd49a131..47d35b02fbaad8c0703b9b19e144e2fe
  function isBackendNodeId(id) {
      return typeof id === 'number';
  }
-@@ -158,6 +160,9 @@ export class McpPage {
+@@ -158,30 +160,90 @@ export class McpPage {
              this.#dialog = dialog;
          };
          page.on('dialog', this.#dialogHandler);
+-        this.networkCollector = new NetworkCollector(page);
+-        this.consoleCollector = new ConsoleCollector(page, collect => {
+-            return {
+-                console: event => {
+-                    collect(event);
+-                },
+-                uncaughtError: event => {
+-                    collect(event);
+-                },
+-                devtoolsAggregatedIssue: event => {
+-                    collect(event);
+-                },
+-            };
+-        });
 +        // Roar: domain rules (utils/roarDomains.js).
 +        this.roarGuarded = roarActing();
 +        roarGuardPage(this);
-         this.networkCollector = new NetworkCollector(page);
-         this.consoleCollector = new ConsoleCollector(page, collect => {
-             return {
-@@ -176,12 +181,30 @@ export class McpPage {
-     async init() {
-         await Promise.allSettled([
-             this.#initDevToolsUniverseNoThrow(),
--            this.#initFocusEmulationNoThrow(),
-         ]);
++        // Roar: no collectors or DevTools universe here; roarRecord() makes them when this
++        // connection first works with the page.
      }
+     async init() {
+-        await Promise.allSettled([
+-            this.#initDevToolsUniverseNoThrow(),
+-            this.#initFocusEmulationNoThrow(),
+-        ]);
+-    }
 -    async #initFocusEmulationNoThrow() {
 -        // We emulate a focused page for all pages to support multi-agent workflows.
 -        void this.pptrPage.emulateFocusedPage(true).catch(error => {
++        // Roar: the DevTools universe starts in roarRecord(), not for every page in the browser.
++    }
++    // Roar: upstream records network requests and console messages (and runs a DevTools universe
++    // with the Debugger on) for every page the connection can see, which in Roar is every tab in the
++    // browser: one long-lived agent connection held hundreds of MB of other tabs' traffic. Here a
++    // page records only once this connection works with it (a tool call on it, select_page,
++    // new_page, a pop-up from a recorded page), and stops after ROAR_MCP_RECORD_IDLE_MS (15 min)
++    // with no tool call on it. The next call starts it again, empty.
++    #roarRecordTimer;
++    #roarRecording;
++    roarRecord() {
++        clearTimeout(this.#roarRecordTimer);
++        const idle = Number(process.env.ROAR_MCP_RECORD_IDLE_MS) || 900000;
++        this.#roarRecordTimer = setTimeout(() => this.#roarStopRecording(), idle);
++        this.#roarRecordTimer.unref?.();
++        if (!this.#roarRecording) {
++            if (this.pptrPage.isClosed()) {
++                return Promise.resolve();
++            }
++            this.networkCollector = new NetworkCollector(this.pptrPage);
++            this.consoleCollector = new ConsoleCollector(this.pptrPage, collect => {
++                return {
++                    console: event => {
++                        collect(event);
++                    },
++                    uncaughtError: event => {
++                        collect(event);
++                    },
++                    devtoolsAggregatedIssue: event => {
++                        collect(event);
++                    },
++                };
++            });
++            this.#roarRecording = this.#initDevToolsUniverseNoThrow();
++        }
++        return this.#roarRecording;
++    }
++    get roarRecording() {
++        return this.#roarRecording !== undefined;
++    }
++    #roarStopRecording() {
++        clearTimeout(this.#roarRecordTimer);
++        this.#roarRecording = undefined;
++        this.networkCollector?.dispose();
++        this.consoleCollector?.dispose();
++        this.networkCollector = undefined;
++        this.consoleCollector = undefined;
++        const devtoolsUniverse = this.#devtoolsUniverse;
++        this.#devtoolsUniverse = undefined;
++        devtoolsUniverse?.universe.dispose();
++        void devtoolsUniverse?.session.detach().catch(e => {
++            logger?.('Failed to detach DevTools session', e);
++        });
++    }
 +    // Roar: focus emulation counts as capturing the page in Chromium, so a page with it on stays
 +    // "visible" in a hidden tab: drawing every frame and holding its GPU tiles. Upstream turns it on
 +    // for every page at attach, so one long-lived agent connection kept every tab in the browser
@@ -55,6 +175,7 @@ index 3be93a33ad4afb206223290c96fd8749cd49a131..47d35b02fbaad8c0703b9b19e144e2fe
 +    #roarFocusTimer;
 +    #roarFocused = false;
 +    async roarFocus() {
++        await this.roarRecord();
 +        clearTimeout(this.#roarFocusTimer);
 +        const idle = Number(process.env.ROAR_MCP_FOCUS_IDLE_MS) || 120000;
 +        this.#roarFocusTimer = setTimeout(() => {
@@ -72,7 +193,58 @@ index 3be93a33ad4afb206223290c96fd8749cd49a131..47d35b02fbaad8c0703b9b19e144e2fe
              logger?.('Error turning on focused page emulation', error);
          });
      }
-@@ -409,6 +432,7 @@ export class McpPage {
+@@ -321,7 +383,7 @@ export class McpPage {
+             logger?.('no network request');
+             return;
+         }
+-        const request = this.networkCollector.find(request => {
++        const request = this.networkCollector?.find(request => {
+             // @ts-expect-error id is internal.
+             return request.id === cdpRequestId;
+         });
+@@ -329,10 +391,10 @@ export class McpPage {
+             logger?.('no network request for ' + cdpRequestId);
+             return;
+         }
+-        return this.networkCollector.getIdForResource(request);
++        return this.networkCollector?.getIdForResource(request);
+     }
+     resolveReqidToCdpRequestId(reqid) {
+-        const request = this.networkCollector.getById(reqid);
++        const request = this.getNetworkRequestById(reqid);
+         if (!request) {
+             return undefined;
+         }
+@@ -340,7 +402,7 @@ export class McpPage {
+         return request.id;
+     }
+     getNetworkRequests(includePreservedRequests) {
+-        return this.networkCollector.getData(includePreservedRequests);
++        return this.networkCollector?.getData(includePreservedRequests) ?? [];
+     }
+     get commentBridge() {
+         return this.#commentBridge;
+@@ -374,12 +436,18 @@ export class McpPage {
+         return devtoolsPage;
+     }
+     getConsoleData(includePreservedMessages) {
+-        return this.consoleCollector.getData(includePreservedMessages);
++        return this.consoleCollector?.getData(includePreservedMessages) ?? [];
+     }
+     getConsoleMessageById(id) {
++        if (!this.consoleCollector) {
++            throw new Error('Message not found for selected page');
++        }
+         return this.consoleCollector.getById(id);
+     }
+     getNetworkRequestById(reqid) {
++        if (!this.networkCollector) {
++            throw new Error('Request not found for selected page');
++        }
+         return this.networkCollector.getById(reqid);
+     }
+     get networkConditions() {
+@@ -409,17 +477,11 @@ export class McpPage {
          return helper.waitForEventsAfterAction(action, options);
      }
      dispose() {
@@ -80,7 +252,19 @@ index 3be93a33ad4afb206223290c96fd8749cd49a131..47d35b02fbaad8c0703b9b19e144e2fe
          this.#commentBridge?.dispose();
          this.#commentBridge = undefined;
          this.pptrPage.off('dialog', this.#dialogHandler);
-@@ -672,6 +696,10 @@ export class McpPage {
+-        this.networkCollector.dispose();
+-        this.consoleCollector.dispose();
+-        const devtoolsUniverse = this.#devtoolsUniverse;
+-        this.#devtoolsUniverse = undefined;
+-        devtoolsUniverse?.universe.dispose();
+-        void devtoolsUniverse?.session.detach().catch(e => {
+-            logger?.('Failed to detach DevTools session', e);
+-        });
++        this.#roarStopRecording();
+     }
+     async executeThirdPartyDeveloperTool(toolName, params, response) {
+         // Creates array of ElementHandles from the UIDs in the params.
+@@ -672,6 +734,10 @@ export class McpPage {
          if (!targetElement) {
              throw new Error(`Element with uid "${uid}" is not an element node and has no parent element.`);
          }
@@ -91,6 +275,16 @@ index 3be93a33ad4afb206223290c96fd8749cd49a131..47d35b02fbaad8c0703b9b19e144e2fe
          const matchedStyles = await cssModel.getMatchedStyles(targetElement.id);
          if (!matchedStyles) {
              throw new Error(`Could not retrieve matched styles for element with uid "${uid}".`);
+@@ -834,7 +900,8 @@ export class McpPage {
+      * We need to ignore favicon request as they make our test flaky
+      */
+     async setUpNetworkCollectorForTesting() {
+-        this.networkCollector.dispose();
++        await this.roarRecord();
++        this.networkCollector?.dispose();
+         this.networkCollector = new NetworkCollector(this.pptrPage, undefined, collect => {
+             return {
+                 request: req => {
 diff --git a/build/src/McpResponse.js b/build/src/McpResponse.js
 index 88ef0a358ed37cd5549bc37ecd47d177513c3786..9e5acd5b76dcb68450ed5d9ad73bf7e9ef0da282 100644
 --- a/build/src/McpResponse.js
@@ -284,6 +478,28 @@ index 84dbed65947c6d4755745911839c8697301f5f0c..01f8e47bc1cf4ba34f9450a5eafb6a0c
          }
          catch (e_1) {
              env_1.error = e_1;
+diff --git a/build/src/collectors/PageCollector.js b/build/src/collectors/PageCollector.js
+index 068f24ff8ec7c0cc567dfe43eb0a7bf740a10238..bb45484863c427c179398cdcff1a64a443742d84 100644
+--- a/build/src/collectors/PageCollector.js
++++ b/build/src/collectors/PageCollector.js
+@@ -127,7 +127,7 @@ export class PageCollector {
+     }
+ }
+ export class ConsoleCollector extends PageCollector {
+-    static MAX_MESSAGES_PER_NAVIGATION = 10_000;
++    static MAX_MESSAGES_PER_NAVIGATION = 2_000; // Roar: was 10_000
+     #subscriber;
+     constructor(page, listeners, maxMessagesPerNavigation = ConsoleCollector.MAX_MESSAGES_PER_NAVIGATION) {
+         super(page, listeners, maxMessagesPerNavigation);
+@@ -258,7 +258,7 @@ class PageEventSubscriber {
+     };
+ }
+ export class NetworkCollector extends PageCollector {
+-    static MAX_REQUESTS_PER_NAVIGATION = 1_000;
++    static MAX_REQUESTS_PER_NAVIGATION = 300; // Roar: was 1_000
+     constructor(page, maxRequestsPerNavigation = NetworkCollector.MAX_REQUESTS_PER_NAVIGATION, listeners = collect => {
+         return {
+             request: req => {
 diff --git a/build/src/devtools/DevtoolsUtils.js b/build/src/devtools/DevtoolsUtils.js
 index 4ce7cbe2643e643e105b8ae102e7f346b2110301..7fe86bbbdf0303f355ca2184f810b39828fc33cc 100644
 --- a/build/src/devtools/DevtoolsUtils.js
@@ -452,6 +668,19 @@ index 063743d3719f071e046c3fe692ec68a5bb69a6be..9a5446c27f8223a5addc6df2817c4ec4
          return await this.enable();
      }
      setEffectivePropertyValueForNode(nodeId, propertyName, value) {
+diff --git a/build/src/tools/console.js b/build/src/tools/console.js
+index be3e356ed55bda746d6f733199408d6163dc5da8..4dbef89b59efdeb8055dd26f7ab9c7770d2b2bb9 100644
+--- a/build/src/tools/console.js
++++ b/build/src/tools/console.js
+@@ -32,7 +32,7 @@ const LIST_CONSOLE_MESSAGES_TOOL_NAME = 'list_console_messages';
+ export const listConsoleMessages = definePageTool((cliArgs) => {
+     return {
+         name: LIST_CONSOLE_MESSAGES_TOOL_NAME,
+-        description: `List all console messages for the target page since the last navigation.${cliArgs?.categoryExtensions ? ' This includes console messages originating from extensions content scripts.' : ''}`,
++        description: `List all console messages for the target page since the last navigation. Recording starts when you first work with the page (a tool call on it, select_page or new_page) and pauses after 15 minutes without one.${cliArgs?.categoryExtensions ? ' This includes console messages originating from extensions content scripts.' : ''}`,
+         annotations: {
+             category: ToolCategory.DEBUGGING,
+             readOnlyHint: true,
 diff --git a/build/src/tools/input.js b/build/src/tools/input.js
 index e7da4d2d95904f494df1292b58bcd7f430ca316a..db40fdc3ba9f64dd1ace0a765f973766866f2bb5 100644
 --- a/build/src/tools/input.js
@@ -733,6 +962,19 @@ index e7da4d2d95904f494df1292b58bcd7f430ca316a..db40fdc3ba9f64dd1ace0a765f973766
          if (!result) {
              // The page is blocked by a dialog, so the remaining elements cannot be
              // filled out until it is handled.
+diff --git a/build/src/tools/network.js b/build/src/tools/network.js
+index dd0f5bbb9aef8db8da722ada3bd090b9f94a113f..78f88c9708d25edc591f7eb66071d0a963eda2a4 100644
+--- a/build/src/tools/network.js
++++ b/build/src/tools/network.js
+@@ -29,7 +29,7 @@ const FILTERABLE_RESOURCE_TYPES = [
+ ];
+ export const listNetworkRequests = definePageTool(() => ({
+     name: 'list_network_requests',
+-    description: `Lists the most recent requests for the target page since the last navigation.`,
++    description: `Lists the most recent requests for the target page since the last navigation. Recording starts when you first work with the page (a tool call on it, select_page or new_page) and pauses after 15 minutes without one.`,
+     annotations: {
+         category: ToolCategory.NETWORK,
+         readOnlyHint: true,
 diff --git a/build/src/tools/snapshot.js b/build/src/tools/snapshot.js
 index a1918ed028d7dfbf35da20e0782de69eabc5ab0f..2b447aafcfb23a3609673b647b4aac9f28668ba5 100644
 --- a/build/src/tools/snapshot.js
@@ -998,10 +1240,10 @@ index 733dc4e1909124f8962ca6f5d9a6e4a1acd759fa..169e64ee65205d83bdbca700ea2ecb84
  }
 diff --git a/node_modules/chrome-devtools-mcp/build/src/utils/roarDomains.js b/build/src/utils/roarDomains.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..da0ad7fffdb7562a9a21cfcc2f5dd41bd49a1f54
+index 0000000000000000000000000000000000000000..2c3fb302d556164cc7841c88a2e851e25b110732
 --- /dev/null
 +++ b/build/src/utils/roarDomains.js
-@@ -0,0 +1,185 @@
+@@ -0,0 +1,189 @@
 +/**
 + * Roar: where this agent session's pages may go. Set by the MCP server's environment:
 + *   ROAR_MCP_ALLOWED_DOMAINS  only these (comma or space separated patterns)
@@ -1145,6 +1387,9 @@ index 0000000000000000000000000000000000000000..da0ad7fffdb7562a9a21cfcc2f5dd41b
 +const notices = [];
 +export const roarTakeNotices = () => notices.splice(0);
 +export const roarActing = () => acting > 0;
++// Roar: when the last tool call ended, so a tab it opened that shows up just after still counts as the agent's.
++let actingEnded = 0;
++export const roarActedWithin = (ms) => acting > 0 || Date.now() - actingEnded < ms;
 +export async function roarWhileActing(fn) {
 +    acting++;
 +    try {
@@ -1152,6 +1397,7 @@ index 0000000000000000000000000000000000000000..da0ad7fffdb7562a9a21cfcc2f5dd41b
 +    }
 +    finally {
 +        acting--;
++        actingEnded = Date.now();
 +    }
 +}
 +/** Stops a blocked main-frame navigation of a page this session drives and resets the page to about:blank. */
