@@ -882,5 +882,15 @@ You only need the DMG. The other files are source code that Roar's open-source l
       <description><![CDATA[Hermit chats can have a color, like agent sessions: pick it from the dot in the chat header; it tints the chat and its sidebar row.]]></description>
       <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.45.0/Roar-1.45.0.dmg" type="application/octet-stream" sparkle:edSignature="Y5SQ0+ltXtITTigLYdWlBPf833uJKkR1xcRgJ0sH9K+34r58347rxxzy3j7Cm88AbrD99FmYNw1lgMeWTNq9Cw==" length="217410024"/>
     </item>
+    <item>
+      <title>1.45.1</title>
+      <pubDate>Mon, 07 Dec 2026 02:57:07 +0000</pubDate>
+      <sparkle:channel>beta</sparkle:channel>
+      <sparkle:version>14501</sparkle:version>
+      <sparkle:shortVersionString>1.45.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Hermit chats: a second color for the conversation (Window and Chat), and the model menu no longer shows Hermit under a Hermit heading.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.45.1/Roar-1.45.1.dmg" type="application/octet-stream" sparkle:edSignature="07UMyUhdTIqjZsJAONMdMMkN31Smww6ubLB/Cu2AlTv1Je3YoDrOgwlu+RQk5KOhoy9mLhMkpS2CCNrgSHM1Dg==" length="217397692"/>
+    </item>
   </channel>
 </rss>
