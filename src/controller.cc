@@ -2533,7 +2533,15 @@ void Controller::HideTabWindow(Tab* tab) {
 void Controller::OnTabWindowCreated(CefRefPtr<CefWindow> window) {
   platform::StyleWindow(window->GetWindowHandle(), 10, false);
   Tab* tab = FindTabByWindow(window);
-  if (!tab || tab->floating || !IsVisible(tab->id)) return;
+  if (!tab || tab->floating) return;
+  if (!IsVisible(tab->id)) {
+    // A tab given its window unshown (an agent's background new_page, a link an agent's click opened behind) was
+    // never on screen, so Chromium never saw it hide: the page stayed "visible", drawing every frame and holding its
+    // GPU tiles until the person first showed that tab (gigabytes in the GPU process after a day of agents). A moment
+    // on screen, invisible and behind everything, then off it again, makes Chromium mark it hidden.
+    platform::PaintHidden(window->GetWindowHandle(), 500);
+    return;
+  }
   WinScope scope(this, WinOf(*tab));
   window->SetBounds(RectFor(tab->id));
   window->Show();

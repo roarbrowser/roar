@@ -3,6 +3,9 @@
 // as capturing the page, so one long-lived roar-mcp connection kept every tab drawing 60 frames a second and holding
 // its GPU tiles (2.7 GB in the GPU process after a day). roar-mcp now emulates focus only on a page it acts on, and
 // lets go ROAR_MCP_FOCUS_IDLE_MS after its last tool call there.
+// Tabs an agent opens in the background (new_page, a raw CDP createTarget, a link its click opens behind) get their
+// window unshown; Chromium never saw them hide, so they stayed "visible" and drawing until the person first showed
+// them. Roar now puts such a window on screen for a moment, unseen, so Chromium marks the page hidden.
 // Usage: node tests/agent_focus_hidden_test.mjs <Roar.app> [--compiled]
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
@@ -103,6 +106,42 @@ try {
   check(hidden(a), `after the idle time the agent's background tab is hidden again (${JSON.stringify(a)})`);
   b = await probe('B');
   check(drawing(b), `the shown tab keeps drawing (${JSON.stringify(b)})`);
+
+  // Tabs opened in the background for an agent, never shown: hidden once loaded, with no tool call on them.
+  const opened = await call('new_page', { url: page('AgentBg'), background: true });
+  check(/AgentBg/.test(opened), `test setup: the agent opened a background page`);
+  await sleep(5500);
+  const ag = await probe('AgentBg');
+  check(hidden(ag), `an agent's background new_page is hidden and draws nothing once the agent leaves it (${JSON.stringify(ag)})`);
+  const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+  const bws = new WebSocket(version.webSocketDebuggerUrl);
+  await new Promise((r) => (bws.onopen = r));
+  await new Promise((ok) => { bws.onmessage = (e) => { if (JSON.parse(e.data).id === 1) ok(); }; bws.send(JSON.stringify({ id: 1, method: 'Target.createTarget', params: { url: page('RawBg'), background: true } })); });
+  bws.close();
+  await sleep(2500);
+  const raw = await probe('RawBg');
+  check(hidden(raw), `a background tab from a plain CDP createTarget is hidden and draws nothing (${JSON.stringify(raw)})`);
+  // The agent's click on a link that opens a new tab: the tab opens behind and stays hidden.
+  // Plain http pages: pages may not open data: URLs, and roar-mcp names the page it drives by its URL.
+  const web = createServer((q, s) => {
+    s.setHeader('content-type', 'text/html');
+    s.end(q.url === '/linker' ? '<title>Linker</title><a href="/behind" target="_blank">go</a>'
+      : decodeURIComponent(page('Behind').slice('data:text/html,'.length)));
+  });
+  await new Promise((r) => web.listen(0, '127.0.0.1', r));
+  web.unref();
+  const behind = `http://127.0.0.1:${web.address().port}/linker`;
+  const made = await call('new_page', { url: behind, background: true });
+  const linker = Number(made.match(/^(\d+): .*\[selected\]$/m)?.[1]);
+  const snap = await call('take_snapshot', { pageId: linker });
+  const uid = snap.match(/uid=(\S+) link "go"/)?.[1];
+  await sleep(2500);  // Roar marks the tab the agent drives on its next poll (every second).
+  await call('click', { pageId: linker, uid });
+  await sleep(4500);
+  const be = await probe('Behind').catch((e) => ({ error: e.message }));
+  check(hidden(be), `a tab the agent's click opened behind is hidden and draws nothing (${JSON.stringify(be)})`);
+  b = await probe('B');
+  check(drawing(b), `the person's shown tab is still the one drawing (${JSON.stringify(b)})`);
 } catch (e) { check(false, 'test run: ' + e.message); } finally { cleanup(); }
 console.log(failed ? `${failed} failed` : 'all passed');
 process.exit(failed ? 1 : 0);
