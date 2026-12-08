@@ -6185,6 +6185,9 @@ bool Controller::HandleQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> 
     return true;
   }
 
+  // MSVC refuses blocks nested over 128 deep (C1061) and every else-if nests one level, so the command
+  // chain is split in two: the first half falls through to the second only when no branch matched.
+  bool first_half = true;
   if (cmd == "state") {
     callback->Success(StateJson());
   } else if (cmd == "suggest") {
@@ -6970,7 +6973,12 @@ bool Controller::HandleQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> 
     std::erase_if(downloads_, [](const Download& d) { return d.done || d.canceled || d.failed; });
     PushSidebar();
     callback->Success("");
-  } else if (cmd == "agent.notify") {
+  } else {
+    first_half = false;
+  }
+  if (first_half) return true;
+
+  if (cmd == "agent.notify") {
     // From the bundled MCP server (roar-mcp), which evaluates this in the sidebar
     // over CDP. ask_user ("wait") answers only when the user picks a choice.
     AgentAlert a;
