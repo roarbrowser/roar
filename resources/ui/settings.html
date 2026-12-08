@@ -237,6 +237,9 @@ nav a.ai-nav.in { color: var(--ink); }
       <div class="row"><span class="name" id="archive-label">Archive idle tabs after<small>Pinned tabs stay. Archived brings one back.</small></span>
         <div class="segmented" role="group" aria-labelledby="archive-label" data-seg="archiveAfterHours">
           <button data-v="6">6 h</button><button data-v="12">12 h</button><button data-v="24">1 day</button><button data-v="168">1 week</button><button data-v="0">Never</button></div></div>
+      <div class="row"><span class="name" id="unload-label">Unload hidden tabs after<small>Frees their memory; a tab loads again when you show it. Pinned tabs and tabs playing sound or video stay loaded.</small></span>
+        <div class="segmented" role="group" aria-labelledby="unload-label" data-seg="unloadHiddenMinutes">
+          <button data-v="15">15 min</button><button data-v="30">30 min</button><button data-v="60">1 h</button><button data-v="240">4 h</button><button data-v="0">Never</button></div></div>
       <h3>Pinned tiles</h3>
       <div class="row"><label class="name" for="pin-cols">Most tiles per row<small>Pinned tabs are icon tiles that stretch to fill each row; this caps how many sit in one row. Point at a tile for its name.</small></label><select id="pin-cols" data-set="pinnedColumns" data-kind="number">
         <option value="0">Fit to width</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></div>

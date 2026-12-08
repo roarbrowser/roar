@@ -78,6 +78,8 @@ struct Tab {
   std::string mcp_owner;  // The roar-mcp connection that opened it (agent.space claim); not saved.
   bool for_person = false;  // An agent opened it for the person (new_page background: false): it stays when they let go; not saved.
   bool audible = false;  // A media element is playing sound (MediaWatcher in controller.cc).
+  double hidden_at = 0;  // When its window last went off screen; 0 while shown or without a window (UnloadHiddenTabs).
+  bool unloaded = false;  // Roar unloaded it while hidden (UnloadTab): no page until it is shown again.
   bool muted = false;
   std::string reader_origin;  // The article's address while the tab shows Reader mode.
   std::string reader_markdown;
@@ -354,6 +356,11 @@ class Controller {
   void ApplySidebarWidth();
   void PollDriven();
   void PollSidebarDragEnd();
+  // Hidden tabs past Settings > Unload hidden tabs after lose their page (controller.cc).
+  void UnloadHiddenTabs();
+  void UnloadTab(int id);
+  double UnloadHiddenSeconds();
+  bool MayUnload(const Tab& t, double now, double after);
 
  private:
   Controller() = default;
@@ -525,6 +532,7 @@ class Controller {
   int ghost_space_ = 0;  // The space the current ghost session copies (GhostSourceSpace).
   int ghost_tweaks_session_ = 0;  // The ghost session whose Site tweaks are set up (SeedGhostTweaks).
   std::set<int> stray_seen_;  // Browsers outside Roar whose first address was seen.
+  std::set<int> unload_probing_;  // Tabs UnloadHiddenTabs is asking whether they are busy.
   std::vector<CefRefPtr<CefBrowser>> strays_held_;  // Strays a CDP client was attached to; PollDriven retries them.
   // Alerts agents sent through the MCP server (notify_user / ask_user), this session only.
   struct AgentAlert {

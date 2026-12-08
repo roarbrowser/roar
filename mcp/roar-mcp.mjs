@@ -6,7 +6,8 @@
 // Each connection (one roar-mcp process) has its own space, defaulting to Roar's default agent
 // space, sees and acts only on the pages it opened (plus the person's tabs in spaces that allow
 // agents), and Roar closes its pages on a "done" notify_user, after ROAR_MCP_IDLE_MINUTES
-// (default 30) without a tool call, and when the connection ends.
+// (default 30) without a tool call, and when the connection ends. The connection ends when stdin closes or the agent
+// that started it is gone; an idle one stops its chrome-devtools-mcp until the next call (ROAR_MCP_SLEEP_MINUTES).
 // Alerts go through Roar's bridge page over CDP (ask({cmd:'agent.notify'})), the same
 // port the browser tools use.
 //
@@ -400,7 +401,10 @@ async function callOwn(id, name, args) {
 }
 
 // The agent's session ended: questions still on screen can no longer be answered.
+let ending = false;
 async function shutdown(code) {
+  if (ending) return;
+  ending = true;
   await sidebarAsk({ cmd: 'agent.drive', agent, owner: OWNER, clear: true }, 2000).catch(() => {});
   await release();  // The connection ended: its pages go.
   await sidebarAsk({ cmd: 'agent.expire', owner: OWNER }, 3000).catch(() => {});  // Every card of this connection.
@@ -441,9 +445,65 @@ try {
   writeFileSync(cdpConfig + '.tmp', JSON.stringify({ wsEndpoint: browserWs, wsHeaders: JSON.stringify({ 'X-Roar-Token': launchToken }) }), { mode: 0o600 });
   renameSync(cdpConfig + '.tmp', cdpConfig);
 } catch {}
-const child = spawn(process.execPath, [join(modules, 'chrome-devtools-mcp/build/src/bin/chrome-devtools-mcp.js'), ...args, '--config', cdpConfig],
-  { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, BUN_BE_BUN: '1' } });
-child.on('exit', (code) => shutdown(code ?? 0));
+// chrome-devtools-mcp: Puppeteer and a page object per Roar tab, most of a connection's memory. Its usage statistics
+// would add a watchdog process per connection (and report to Google), so they stay off.
+function spawnChild() {
+  const c = spawn(process.execPath, [join(modules, 'chrome-devtools-mcp/build/src/bin/chrome-devtools-mcp.js'), ...args, '--config', cdpConfig],
+    { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, BUN_BE_BUN: '1', CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS: '1' } });
+  c.on('exit', (code) => shutdown(code ?? 0));
+  c.stdin.on('error', () => {});  // A write racing its exit.
+  createInterface({ input: c.stdout }).on('line', fromChild);
+  return c;
+}
+let child = null;  // Null while asleep (below) and while a new one starts.
+
+// Asleep: an agent that went quiet keeps its connection (a finished task whose client holds its MCP servers open, as
+// opencode serve does, or a session left open for hours) but not its chrome-devtools-mcp. After ROAR_MCP_SLEEP_MINUTES
+// (default 10, 0 never) without a message for it, with none of the agent's pages open and nothing in flight, the child
+// stops; the next message for it starts a fresh one, which gets the client's initialize again. Page ids from before are
+// forgotten (a fresh child numbers pages anew), so the agent lists or opens pages again.
+const SLEEP_MS = (process.env.ROAR_MCP_SLEEP_MINUTES && Number.isFinite(+process.env.ROAR_MCP_SLEEP_MINUTES) ? +process.env.ROAR_MCP_SLEEP_MINUTES : 10) * 60000;
+const inflight = new Set();  // Request ids the child still owes an answer.
+let lastUse = Date.now(), waking = null, woke = null;
+function toChild(line) {
+  let m = null;
+  try { m = JSON.parse(line); } catch {}
+  if (m?.id !== undefined && m.method) inflight.add(m.id);
+  lastUse = Date.now();
+  if (child) return void child.stdin.write(line + '\n');
+  if (m && m.id === undefined) return;  // A notification for a child that is not running: nothing to tell it.
+  wake().then(() => child.stdin.write(line + '\n'));
+}
+// Lines queued while it starts go in order: `child` is set, and the queue's .then callbacks run, before the next stdin line.
+function wake() {
+  return waking ??= new Promise((ok) => {
+    const c = spawnChild();
+    woke = () => {
+      c.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
+      child = c, waking = null, woke = null;
+      ok();
+    };
+    c.stdin.write(JSON.stringify({ ...JSON.parse(initLine), id: '__roar_wake' }) + '\n');
+  });
+}
+function sleepChild() {
+  const c = child;
+  child = null;
+  pages.clear(), selected = '', selectedId = undefined;
+  stop(c);
+}
+if (SLEEP_MS > 0) setInterval(() => {
+  if (child && !inner && !waking && initLine && !owned.size && !inflight.size && !painting.size && Date.now() - lastUse >= SLEEP_MS) sleepChild();
+}, Math.max(500, Math.min(SLEEP_MS / 4, 30000))).unref();
+
+// The agent that started this connection is gone, yet stdin stays open (another process inherited the pipe, or a
+// wrapper outlived the agent): nobody can call again, so the connection ends as if stdin had closed. A refreshed
+// roar-mcp watches the agent too, and the roar-mcp above it.
+const parentAtStart = process.ppid, agentPid = Number(PPID);
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+setInterval(() => {
+  if (process.ppid !== parentAtStart || (agentPid > 1 && !alive(agentPid))) shutdown(0);
+}, 2000).unref();
 
 // Tells Roar which of its own tools this session has, so Roar never asks an outdated session for a missing one,
 // and which connection is this agent's, so Roar can close its pages once the agent's turn is over.
@@ -475,7 +535,7 @@ function refresh() {
     try { old.kill('SIGUSR2'); } catch {}
     setTimeout(() => stop(old, true), 4000).unref();
   } else if (inner) stop(inner, true);
-  else { if (flipped) release(); stop(child); }
+  else { if (flipped) release(); stop(child), child = null; }
   // Detached: its own process group, so stop() reaches its chrome-devtools-mcp too.
   inner = spawn(process.execPath, compiled ? args : [process.argv[1], ...args], { stdio: ['pipe', 'pipe', 'inherit'], detached: !WIN, env: { ...process.env, ROAR_MCP_PPID: PPID, ROAR_MCP_OWNER: OWNER, ROAR_MCP_TOKEN: TOKEN, ROAR_MCP_INNER: '1' } });
   inner.on('exit', (code) => shutdown(code ?? 0));
@@ -487,9 +547,11 @@ function refresh() {
   });
 }
 
-createInterface({ input: child.stdout }).on('line', (line) => {
+function fromChild(line) {
   let msg;
   try { msg = JSON.parse(line); } catch { return void process.stdout.write(line + '\n'); }
+  if (msg.id === '__roar_wake') return void woke?.();  // A fresh child's initialize (wake): the client already has its own.
+  if (msg.id !== undefined) inflight.delete(msg.id);
   if (msg.id !== undefined && painting.has(msg.id)) clearInterval(painting.get(msg.id)), painting.delete(msg.id);
   if (msg.id !== undefined && listIds.delete(msg.id) && msg.result?.tools) {
     const bg = msg.result.tools.find((t) => t.name === 'new_page')?.inputSchema?.properties?.background;
@@ -524,14 +586,16 @@ createInterface({ input: child.stdout }).on('line', (line) => {
     if (list) await hideForeign(msg).catch(() => {});
   })().finally(() => out(msg));
   out(msg);
-});
+}
+child = spawnChild();
 
 createInterface({ input: process.stdin }).on('line', (line) => {
   if (!INNER && initLine && stale()) refresh();
   if (inner) return void inner.stdin.write(line + '\n');
   let msg;
-  try { msg = JSON.parse(line); } catch { return void child.stdin.write(line + '\n'); }
+  try { msg = JSON.parse(line); } catch { return void toChild(line); }
   if (msg.method === 'initialize') initLine = line;
+  if (msg.method === 'ping' && !child) return void out({ jsonrpc: '2.0', id: msg.id, result: {} });  // Not worth waking for.
   if (msg.method === 'initialize') agent = msg.params?.clientInfo?.name || '', initIds.add(msg.id);
   if (msg.method === 'tools/list') listIds.add(msg.id);
   // The client gave up on an ask_user (Esc, or it moved on): its card goes.
@@ -569,7 +633,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       if (m === 'off') throw new Error(`Not opened: ${OFF}`);
       return claimSpace(sp, msg.group, msg.pageUrl);
     }).then(
-      () => new Promise((done) => { newIds.set(msg.id, done); child.stdin.write(line + '\n'); }),
+      () => new Promise((done) => { newIds.set(msg.id, done); toChild(line); }),
       (e) => fail(msg.id, e))));
   // Every other page tool acts on a page this connection may use (its pageId, else the selected page).
   if (msg.method === 'tools/call' && msg.params?.name !== 'list_pages') {
@@ -580,10 +644,10 @@ createInterface({ input: process.stdin }).on('line', (line) => {
         : `Page ${id} is not yours to use: open your own with new_page (see list_pages).`);
       await modeGate();
       if (msg.params.name === 'take_screenshot') await keepPainted(msg.id, pages.get(id));
-      child.stdin.write(line + '\n');
+      toChild(line);
     }).catch((e) => fail(msg.id, e));
   }
   if (msg.method === 'tools/call')
-    return void ensureProfile().then(modeGate).then(() => child.stdin.write(line + '\n'), (e) => fail(msg.id, e));
-  child.stdin.write(line + '\n');
-}).on('close', () => { child.stdin.end(); inner?.stdin.end(); setTimeout(() => shutdown(0), 2000).unref(); });  // child 'exit' normally shuts down first
+    return void ensureProfile().then(modeGate).then(() => toChild(line), (e) => fail(msg.id, e));
+  toChild(line);
+}).on('close', () => { child ? child.stdin.end() : shutdown(0); inner?.stdin.end(); setTimeout(() => shutdown(0), 2000).unref(); });  // child 'exit' normally shuts down first

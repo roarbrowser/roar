@@ -10,6 +10,7 @@ namespace roar {
 
 struct Settings {
   double archive_after_hours = 12;  // 0 disables auto-archive.
+  double unload_hidden_minutes = 30;  // A tab hidden this long loses its page until shown again (UnloadHiddenTabs); 0 never.
   bool onboarded = false;
   std::string search_url = "https://duckduckgo.com/?q=";
   bool search_migrated = true;  // False only in a state.json from before the search picker (State::Load).
@@ -117,6 +118,7 @@ struct SettingField {
 inline const std::vector<SettingField>& SettingFields() {
   static const std::vector<SettingField> fields = {
       {"archiveAfterHours", &Settings::archive_after_hours, true},
+      {"unloadHiddenMinutes", &Settings::unload_hidden_minutes, true},
       {"onboarded", &Settings::onboarded, true},
       {"searchUrl", &Settings::search_url, true},
       {"searchMigrated", &Settings::search_migrated, false},

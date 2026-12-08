@@ -1309,13 +1309,13 @@ class PreviewShot : public CefDevToolsMessageObserver {
 class TabDevToolsQuery : public CefDevToolsMessageObserver {
  public:
   static void Run(CefRefPtr<CefBrowser> browser, const char* method,
-                  std::function<void(CefRefPtr<CefDictionaryValue>)> cb) {
+                  std::function<void(CefRefPtr<CefDictionaryValue>)> cb, CefRefPtr<CefDictionaryValue> params = nullptr) {
     CefRefPtr<TabDevToolsQuery> q = new TabDevToolsQuery(std::move(cb));
     // Rising ids above any CEF picks; set before sending, as the result can arrive first.
     static int next_id = 1 << 24;
     q->id_ = ++next_id;
     q->registration_ = browser->GetHost()->AddDevToolsMessageObserver(q);
-    if (!browser->GetHost()->ExecuteDevToolsMethod(q->id_, method, nullptr)) q->Finish(nullptr);
+    if (!browser->GetHost()->ExecuteDevToolsMethod(q->id_, method, params)) q->Finish(nullptr);
   }
   void OnDevToolsMethodResult(CefRefPtr<CefBrowser> browser, int message_id, bool success,
                               const void* result, size_t result_size) override {
@@ -1425,6 +1425,7 @@ void Controller::Start() {
   });
   action_watch::Start([](const std::string& json) { Controller::Get()->PushActions(json); });
   PollDriven();
+  CefPostDelayedTask(TID_UI, base::BindOnce([] { Controller::Get()->UnloadHiddenTabs(); }), 1000);
   // Roar's CEF patch (scripts/cef-patches) routes CDP Target.createTarget here,
   // so MCP new_page opens a Roar tab instead of a bare Chrome window.
   // The CEF loader opens the framework RTLD_LOCAL, so look in its own image.
@@ -2510,6 +2511,7 @@ CefRefPtr<CefBrowserView> Controller::CreateTabView(const std::string& url, int 
 }
 
 void Controller::ShowTabWindow(Tab* tab) {
+  tab->hidden_at = 0;
   if (!tab->view) return;  // Its space's profile is still loading.
   if (!tab->window) {
     // OnTabWindowCreated attaches it once CEF has built the window.
@@ -2526,14 +2528,95 @@ void Controller::ShowTabWindow(Tab* tab) {
 }
 
 void Controller::HideTabWindow(Tab* tab) {
-  if (tab && tab->window && !tab->floating)
+  if (tab && tab->window && !tab->floating) {
+    if (!tab->hidden_at) tab->hidden_at = NowSeconds();
     platform::DetachChild(win_->shell->GetWindowHandle(), tab->window->GetWindowHandle());
+  }
+}
+
+// Hidden tabs unloaded. Chromium's own tab discarding works on Chrome's tab strip, which Roar's Views windows don't
+// have, so Roar does it: a tab off screen for Settings > Tabs & Sidebar > Unload hidden tabs after (unloadHiddenMinutes,
+// default 30, 0 never; ROAR_UNLOAD_HIDDEN_MINUTES overrides it, in fractions for tests) loses its window and renderer
+// and gets a fresh view at its address, like a tab not shown yet: it stays in the sidebar with its title and icon and
+// loads again when shown. Its back/forward history and page state go. Never unloaded: a pinned tab or one in a pinned
+// group, a floating or ghost tab, an agent's page (its connection still holds it) or one an agent drives, one with
+// DevTools open, one making sound, and one the page itself reports busy (playing media, picture in picture, a changed
+// form field), asked once when its time is up.
+double Controller::UnloadHiddenSeconds() {
+  if (const char* env = getenv("ROAR_UNLOAD_HIDDEN_MINUTES"); env && *env) return atof(env) * 60;
+  return State::Get().settings.unload_hidden_minutes * 60;
+}
+
+bool Controller::MayUnload(const Tab& t, double now, double after) {
+  if (!t.window || !t.view || t.floating || t.ghost || IsKept(t) || t.audible || t.driven || t.agent_active || !t.mcp_owner.empty())
+    return false;
+  if (IsVisible(t.id) || !t.hidden_at || now - t.hidden_at < after) return false;
+  auto b = t.view->GetBrowser();
+  return b && !b->GetHost()->HasDevTools();
+}
+
+void Controller::UnloadHiddenTabs() {
+  double after = UnloadHiddenSeconds(), now = NowSeconds();
+  // Tabs hidden in a window that isn't synced (another window's) or given a window unshown start their clock here.
+  for (auto& t : tabs_) {
+    if (!t.window || t.floating || IsVisible(t.id)) t.hidden_at = 0;
+    else if (!t.hidden_at) t.hidden_at = now;
+  }
+  if (after > 0 && !closing_) {
+    static const char kBusy[] = R"JS((() => {
+      if (document.pictureInPictureElement) return 'busy';
+      for (const m of document.querySelectorAll('audio,video')) if (!m.paused && !m.ended) return 'busy';
+      for (const e of document.querySelectorAll('input,textarea,select')) {
+        if (e.tagName === 'SELECT' ? [...e.options].some((o) => o.selected !== o.defaultSelected)
+            : e.type === 'checkbox' || e.type === 'radio' ? e.checked !== e.defaultChecked
+            : e.type !== 'hidden' && e.type !== 'file' && e.value !== e.defaultValue) return 'busy';
+      }
+      return 'idle';
+    })())JS";
+    for (auto& t : tabs_) {
+      if (unload_probing_.count(t.id) || !MayUnload(t, now, after)) continue;
+      int id = t.id;
+      unload_probing_.insert(id);
+      auto params = CefDictionaryValue::Create();
+      params->SetString("expression", kBusy);
+      params->SetBool("returnByValue", true);
+      TabDevToolsQuery::Run(t.view->GetBrowser(), "Runtime.evaluate", [id](CefRefPtr<CefDictionaryValue> r) {
+        Controller* c = Controller::Get();
+        c->unload_probing_.erase(id);
+        auto res = r ? r->GetDictionary("result") : nullptr;
+        // Only a page that answered "idle" goes: no answer (a hung or crashed page) keeps it.
+        if (res && res->GetString("value").ToString() == "idle") c->UnloadTab(id);
+      }, params);
+    }
+  }
+  double next = after > 0 ? std::clamp(after / 4, 1.0, 60.0) : 60;
+  CefPostDelayedTask(TID_UI, base::BindOnce([] { Controller::Get()->UnloadHiddenTabs(); }), static_cast<int64_t>(next * 1000));
+}
+
+void Controller::UnloadTab(int id) {
+  Tab* t = FindTab(id);
+  double after = UnloadHiddenSeconds();
+  if (!t || after <= 0 || closing_ || !MayUnload(*t, NowSeconds(), after)) return;  // Shown or changed while it was asked.
+  CefRefPtr<CefWindow> window = t->window;
+  CefRefPtr<CefBrowser> browser = t->view->GetBrowser();
+  Win* owner = WinOf(*t);
+  // Let go first: CanCloseTabWindow lets a window go that no tab holds, and the closing browser is no tab's any more.
+  t->window = nullptr;
+  t->view = CreateTabView(t->url, t->space, t->ghost);
+  t->hidden_at = 0;
+  t->loading = false;
+  t->unloaded = true;
+  if (owner && owner->shell) platform::DetachChild(owner->shell->GetWindowHandle(), window->GetWindowHandle());
+  browser->GetHost()->CloseBrowser(true);  // Force: a "Leave site?" prompt would show on a window nobody sees.
+  window->Close();
+  PushSidebar();
 }
 
 void Controller::OnTabWindowCreated(CefRefPtr<CefWindow> window) {
   platform::StyleWindow(window->GetWindowHandle(), 10, false);
   Tab* tab = FindTabByWindow(window);
   if (!tab || tab->floating) return;
+  tab->unloaded = false;
   if (!IsVisible(tab->id)) {
     // A tab given its window unshown (an agent's background new_page, a link an agent's click opened behind) was
     // never on screen, so Chromium never saw it hide: the page stayed "visible", drawing every frame and holding its
@@ -5423,6 +5506,7 @@ std::string Controller::StateJson() {
     d->SetInt("group", t.group);
     d->SetBool("kept", IsKept(t));
     d->SetBool("audible", t.audible);
+    d->SetBool("unloaded", t.unloaded);
     d->SetBool("muted", t.muted);
     d->SetBool("driven", t.driven);
     d->SetBool("agentMark", t.agent.marked);
