@@ -1426,6 +1426,7 @@ void Controller::Start() {
   action_watch::Start([](const std::string& json) { Controller::Get()->PushActions(json); });
   PollDriven();
   CefPostDelayedTask(TID_UI, base::BindOnce([] { Controller::Get()->UnloadHiddenTabs(); }), 1000);
+  CefPostDelayedTask(TID_UI, base::BindOnce([] { Controller::Get()->ReleaseHiddenFrames(); }), 5000);
   // Roar's CEF patch (scripts/cef-patches) routes CDP Target.createTarget here,
   // so MCP new_page opens a Roar tab instead of a bare Chrome window.
   // The CEF loader opens the framework RTLD_LOCAL, so look in its own image.
@@ -2522,6 +2523,7 @@ void Controller::ShowTabWindow(Tab* tab) {
     if (tab->window->GetChildViewCount() > 0) OnTabWindowCreated(tab->window);
     return;
   }
+  RestoreFrame(tab);
   tab->window->SetBounds(RectFor(tab->id));
   ++pane_attaches_;
   platform::AttachChild(win_->shell->GetWindowHandle(), tab->window->GetWindowHandle());
@@ -2593,6 +2595,41 @@ void Controller::UnloadHiddenTabs() {
   CefPostDelayedTask(TID_UI, base::BindOnce([] { Controller::Get()->UnloadHiddenTabs(); }), static_cast<int64_t>(next * 1000));
 }
 
+// Old hidden tabs' last frames given back (Mac). Roar hides a tab by ordering its window out, which Chromium takes for
+// a covered window: it keeps such a page's last frame, GPU tiles and all (30 MB and more a tab on a Retina screen), and
+// the window's stopped compositor could not let it go anyway. So the page's view hides too, which lets Chromium evict
+// the frame (browser_app.cc has the two features this needs), and then the window paints once, unseen, which drops its
+// own hold. The tabs hidden last keep their frame, so going back to one shows it at once.
+void Controller::ReleaseHiddenFrames() {
+#if defined(__APPLE__)
+  // With the sidebar and the tab on screen these make Chromium's limit of 5 kept frames; it evicts any further one.
+  constexpr size_t kKeepFrames = 3;
+  double now = NowSeconds();
+  std::vector<Tab*> hidden;
+  for (auto& t : tabs_) {
+    if (!t.window || !t.view || t.floating || IsVisible(t.id)) continue;
+    // An agent acting on a hidden page, or its sound playing, keeps it as it is.
+    if (t.agent_active || t.audible) RestoreFrame(&t);
+    else hidden.push_back(&t);
+  }
+  std::stable_sort(hidden.begin(), hidden.end(), [](Tab* a, Tab* b) { return a->hidden_at > b->hidden_at; });
+  for (size_t i = kKeepFrames; i < hidden.size() && !closing_; i++) {
+    Tab* t = hidden[i];
+    if (t->frame_released || t->loading || !t->hidden_at || now - t->hidden_at < 5) continue;
+    t->frame_released = true;
+    platform::HidePage(t->window->GetWindowHandle(), true);
+    platform::PaintHidden(t->window->GetWindowHandle(), 500);
+  }
+  CefPostDelayedTask(TID_UI, base::BindOnce([] { Controller::Get()->ReleaseHiddenFrames(); }), 5000);
+#endif
+}
+
+void Controller::RestoreFrame(Tab* tab) {
+  if (!tab->frame_released) return;
+  tab->frame_released = false;
+  if (tab->window) platform::HidePage(tab->window->GetWindowHandle(), false);
+}
+
 void Controller::UnloadTab(int id) {
   Tab* t = FindTab(id);
   double after = UnloadHiddenSeconds();
@@ -2604,6 +2641,7 @@ void Controller::UnloadTab(int id) {
   t->window = nullptr;
   t->view = CreateTabView(t->url, t->space, t->ghost);
   t->hidden_at = 0;
+  t->frame_released = false;
   t->loading = false;
   t->unloaded = true;
   if (owner && owner->shell) platform::DetachChild(owner->shell->GetWindowHandle(), window->GetWindowHandle());
@@ -6805,7 +6843,11 @@ bool Controller::HandleQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> 
     std::string url = msg->GetString("url").ToString();
     for (auto& t : tabs_) {
       Space* sp = State::Get().FindSpace(t.space);
-      if (t.url == url && t.window && !t.ghost && sp && sp->agents) platform::PaintHidden(t.window->GetWindowHandle(), 1500);
+      if (t.url == url && t.window && !t.ghost && sp && sp->agents) {
+        if (t.frame_released) t.hidden_at = NowSeconds();  // Kept for this and the captures after it, as a tab just hidden.
+        RestoreFrame(&t);
+        platform::PaintHidden(t.window->GetWindowHandle(), 1500);
+      }
     }
     callback->Success("");
   } else if (cmd == "agent.screen") {

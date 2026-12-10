@@ -137,11 +137,18 @@ void BrowserApp::OnBeforeCommandLineProcessing(const CefString& process_type,
   // for all its tabs: the first tells a window's compositor when the window hides, the second lets it drop the
   // buffers then. They come back when the tab shows. Kept ahead of any --enable-features on the command line.
   {
-    std::string features = "NotifyCompositorOfWindowVisibilityOnMacOs,VizBufferQueueDiscardOnVisibilityChange";
+    std::string features = "NotifyCompositorOfWindowVisibilityOnMacOs,VizBufferQueueDiscardOnVisibilityChange,HideDelegatedFrameHostMac";
     std::string passed = command_line->GetSwitchValue("enable-features").ToString();
     if (!passed.empty()) features += "," + passed;
     command_line->RemoveSwitch("enable-features");
     command_line->AppendSwitchWithValue("enable-features", features);
+    // Hidden pages' last frames (Controller::ReleaseHiddenFrames): HideDelegatedFrameHostMac above lets a hidden page's
+    // frame go, and at most 5 stay instead of the 10 Chromium keeps when it scales that to memory.
+    features = "ScalableFrameEviction";
+    passed = command_line->GetSwitchValue("disable-features").ToString();
+    if (!passed.empty()) features += "," + passed;
+    command_line->RemoveSwitch("disable-features");
+    command_line->AppendSwitchWithValue("disable-features", features);
   }
 #endif
   // Mock keychain avoids the "Chromium Safe Storage" prompt for an unsigned build.

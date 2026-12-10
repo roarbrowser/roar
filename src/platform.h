@@ -68,6 +68,8 @@ void DetachChild(void* parent, void* child);  // Hides |child|.
 // paints: CDP Page.captureScreenshot of a page that has no frame yet never returns. A later
 // call extends the time; AttachChild ends it.
 void PaintHidden(void* window, int ms);
+// Hides or shows a hidden tab |window|'s page view, keeping the view that had its keyboard focus (Mac; ReleaseHiddenFrames).
+void HidePage(void* window, bool hide);
 // Shows |jpeg| in |parent| under the area |child| covers, for window previews
 // that capture |parent| alone. ClearBackdrop removes every such image.
 void AddBackdrop(void* parent, void* child, const std::string& jpeg);

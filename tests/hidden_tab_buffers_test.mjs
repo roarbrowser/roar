@@ -2,6 +2,8 @@
 // three window-sized buffers in the GPU process for as long as the tab stayed open (1.4 GB with 21 tabs on a Retina
 // screen). Six tabs are shown one after the other; only the one in front may hold window-sized buffers afterwards,
 // and a tab shown again must draw. Counts the GPU process's IOSurface regions of 4 MB and more (tiles are smaller).
+// Then twelve tabs: only the few hidden last may keep their last frame's tiles (IOSurfaces of 1 to 4 MB), and a tab
+// whose frame was given back must draw, keep its page and take text once shown again, and give an agent a screenshot.
 // Headless scratch Roar, driven over CDP.
 // Usage: node tests/hidden_tab_buffers_test.mjs <Roar.app>
 import { execFileSync, execSync, spawn } from 'node:child_process';
@@ -22,7 +24,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
 const web = createServer((req, res) => {
   const n = req.url.slice(1);
   res.setHeader('content-type', 'text/html');
-  res.end(`<title>${n}</title><style>body{margin:0}div{height:300px;border-bottom:1px solid #ccc}</style><h1>${n}</h1>` + Array.from({ length: 30 }, (_, i) => `<div>${n} row ${i}</div>`).join(''));
+  res.end(`<title>${n}</title><style>body{margin:0}div{height:300px;background:linear-gradient(red,blue);border-bottom:1px solid #ccc}</style><h1>${n}</h1><input id=i>` + Array.from({ length: 30 }, (_, i) => `<div>${n} row ${i}</div>`).join(''));
 }).listen(0, '127.0.0.1');
 await new Promise((r) => web.once('listening', r));
 const base = `http://127.0.0.1:${web.address().port}`;
@@ -44,15 +46,17 @@ const ask = async (payload) => evalOn((await list()).find((x) => x.url.includes(
 const target = async (name) => (await list()).find((x) => x.type === 'page' && x.url === `${base}/${name}`);
 
 // The scratch Roar's GPU process's IOSurface regions of 4 MB and more.
-function bigSurfaces() {
+function surfaces(min, max) {
   const row = execFileSync('ps', ['-A', '-o', 'pid=,ppid=,command=']).toString().split('\n').map((l) => l.trim().match(/^(\d+)\s+(\d+)\s+(.*)$/)).find((m) => m && +m[2] === roar.pid && /--type=gpu-process/.test(m[3]));
   if (!row) return -1;
   let out = '';
   try { out = execSync(`vmmap -noCoalesce ${row[1]} 2>/dev/null | grep '^IOSurface'`, { maxBuffer: 1 << 26 }).toString(); } catch {}
   let n = 0;
-  for (const l of out.split('\n')) { const m = l.match(/\[\s*([0-9.]+)([KMG])/); if (m && +m[1] * (m[2] === 'K' ? 1 / 1024 : m[2] === 'G' ? 1024 : 1) >= 4) n++; }
+  for (const l of out.split('\n')) { const m = l.match(/\[\s*([0-9.]+)([KMG])/); const mb = m ? +m[1] * (m[2] === 'K' ? 1 / 1024 : m[2] === 'G' ? 1024 : 1) : 0; if (mb >= min && mb < max) n++; }
   return n;
 }
+const bigSurfaces = () => surfaces(4, Infinity);
+const tiles = () => surfaces(1, 4);
 
 try {
   await sleep(1500);
@@ -81,6 +85,27 @@ try {
   await sleep(1500);
   const again = bigSurfaces();
   if (start >= 3) check(again - start <= 4, `the tab it replaced gave its buffers back (${again})`);
+
+  // Last frames: one tab's tiles, then eight more tabs hidden one after the other.
+  for (const n of ['t7', 't8', 't9', 't10', 't11', 't12']) { await ask({ cmd: 'open', text: `${base}/${n}`, newTab: true }); await sleep(1500); }
+  await evalOn(await target('t2'), `{ const i = document.getElementById('i'); i.value = 'kept'; window.selected = 0; i.addEventListener('focus', () => window.selected++); true }`);
+  await sleep(14000);
+  const held = tiles();
+  // Four to five tiles a page: the tab on screen and three hidden ones, and what Roar's own pages hold.
+  if (held < 4) console.log(`SKIP tile count: no tile IOSurfaces (${held}; no GPU drawing here)`);
+  else check(held <= 30, `eleven hidden tabs hold no tiles but the last few's (${held}; 56 before)`);
+  const b = (await ask({ cmd: 'state' })).tabs.find((t) => t.url === `${base}/t2`);
+  const shotOf = async (tg) => { const w = new WebSocket(tg.webSocketDebuggerUrl); await new Promise((ok) => (w.onopen = ok)); const n = await Promise.race([new Promise((ok) => { w.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id === 7) ok(m.error ? 0 : m.result.data.length); }; w.send(JSON.stringify({ id: 7, method: 'Page.captureScreenshot', params: { format: 'png' } })); }), sleep(8000).then(() => 0)]); w.close(); return n; };
+  await ask({ cmd: 'agent.paint', url: `${base}/t3` });
+  const hiddenShot = await shotOf(await target('t3'));
+  check(hiddenShot > 1000, `an agent's screenshot of a tab whose frame went works (${hiddenShot} bytes)`);
+  await ask({ cmd: 'tab.activate', id: b.id });
+  await sleep(500);
+  check((await evalOn(await target('t2'), `window.selected`)) === 0, 'showing it leaves the page\'s focus alone');
+  const back = await evalOn(await target('t2'), `new Promise((r) => { let n = 0, go = true; const f = () => { n++; if (go) requestAnimationFrame(f); }; requestAnimationFrame(f); document.getElementById('i').focus(); document.execCommand('insertText', false, ' typed'); setTimeout(() => { go = false; r(JSON.stringify({ v: document.visibilityState, raf: n, text: document.getElementById('i').value, w: innerWidth })); }, 1000); })`);
+  check(back.v === 'visible' && back.raf > 10 && back.w > 400, `a tab whose frame went draws again when shown (${JSON.stringify(back)})`);
+  check(/kept/.test(back.text) && /typed/.test(back.text), 'with its page as it was, taking text');
+  check((await shotOf(await target('t2'))) > 1000, 'and gives a screenshot');
 } catch (e) { check(false, 'test run: ' + e.message); } finally {
   roar.kill('SIGTERM'); await sleep(1500); try { roar.kill('SIGKILL'); } catch {}
   web.close(); try { rmSync(data, { recursive: true, force: true }); } catch {}

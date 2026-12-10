@@ -1017,6 +1017,23 @@ void PaintHidden(void* window, int ms) {
   });
 }
 
+// On the NSView, not the CefView: a hidden CefView gives up its focus, and the page shown again then got Tab's: its
+// first text field selected, for the next key to overwrite.
+static char kPageResponder;
+void HidePage(void* window, bool hide) {
+  NSWindow* w = Win(window);
+  if (!w || w.contentView.hidden == hide) return;
+  if (hide) {
+    NSResponder* r = w.firstResponder;
+    objc_setAssociatedObject(w, &kPageResponder, r == w ? nil : r, OBJC_ASSOCIATION_RETAIN);
+  }
+  w.contentView.hidden = hide;
+  if (hide) return;
+  NSResponder* r = objc_getAssociatedObject(w, &kPageResponder);
+  if (w.firstResponder == w && [r isKindOfClass:NSView.class] && ((NSView*)r).window == w) [w makeFirstResponder:r];
+  objc_setAssociatedObject(w, &kPageResponder, nil, OBJC_ASSOCIATION_RETAIN);
+}
+
 void AttachChild(void* parent, void* child) {
   NSWindow* p = Win(parent);
   NSWindow* c = Win(child);

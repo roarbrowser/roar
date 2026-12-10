@@ -79,6 +79,7 @@ struct Tab {
   bool for_person = false;  // An agent opened it for the person (new_page background: false): it stays when they let go; not saved.
   bool audible = false;  // A media element is playing sound (MediaWatcher in controller.cc).
   double hidden_at = 0;  // When its window last went off screen; 0 while shown or without a window (UnloadHiddenTabs).
+  bool frame_released = false;  // Its page's view is hidden and its last frame given back (ReleaseHiddenFrames).
   bool unloaded = false;  // Roar unloaded it while hidden (UnloadTab): no page until it is shown again.
   bool muted = false;
   std::string reader_origin;  // The article's address while the tab shows Reader mode.
@@ -358,6 +359,8 @@ class Controller {
   void PollSidebarDragEnd();
   // Hidden tabs past Settings > Unload hidden tabs after lose their page (controller.cc).
   void UnloadHiddenTabs();
+  void ReleaseHiddenFrames();
+  void RestoreFrame(Tab* tab);
   void UnloadTab(int id);
   double UnloadHiddenSeconds();
   bool MayUnload(const Tab& t, double now, double after);
