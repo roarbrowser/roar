@@ -130,6 +130,20 @@ void BrowserApp::OnBeforeCommandLineProcessing(const CefString& process_type,
   // Remote debugging makes Chromium report navigator.webdriver = true, which
   // bot checks such as Cloudflare's block. Roar is a real browser, so hide it.
   command_line->AppendSwitchWithValue("disable-blink-features", "AutomationControlled");
+#if defined(__APPLE__)
+  // A hidden tab's window gives its GPU back buffers back. Every Roar tab has its own window, and Chromium kept each
+  // hidden window's three window-sized buffers for as long as the tab stayed open (78 MB a tab on a Retina screen:
+  // 1.4 GB in the GPU process with 21 tabs). Chromium has the switches, off by default because Chrome has one window
+  // for all its tabs: the first tells a window's compositor when the window hides, the second lets it drop the
+  // buffers then. They come back when the tab shows. Kept ahead of any --enable-features on the command line.
+  {
+    std::string features = "NotifyCompositorOfWindowVisibilityOnMacOs,VizBufferQueueDiscardOnVisibilityChange";
+    std::string passed = command_line->GetSwitchValue("enable-features").ToString();
+    if (!passed.empty()) features += "," + passed;
+    command_line->RemoveSwitch("enable-features");
+    command_line->AppendSwitchWithValue("enable-features", features);
+  }
+#endif
   // Mock keychain avoids the "Chromium Safe Storage" prompt for an unsigned build.
   command_line->AppendSwitch("use-mock-keychain");
   // Private DevTools pipe for extension action state (action_watch.h).
