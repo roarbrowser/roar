@@ -950,5 +950,15 @@ Tabs not in front unload after 30 minutes and reload when you show them. Change 
       <description><![CDATA[Uses less graphics memory with many tabs open: background tabs now give back the memory their last picture held.]]></description>
       <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.47.2/Roar-1.47.2.dmg" type="application/octet-stream" sparkle:edSignature="CaoLFrJlv9bkzketqpJdmjmflZX7EviZxiZXczSUtEHer52Y9YepAuo92Q0S84IX7MGDo1UWO4C5CGtmfTocBg==" length="217407901"/>
     </item>
+    <item>
+      <title>1.47.3</title>
+      <pubDate>Fri, 11 Dec 2026 04:08:40 +0000</pubDate>
+      <sparkle:channel>beta</sparkle:channel>
+      <sparkle:version>14703</sparkle:version>
+      <sparkle:shortVersionString>1.47.3</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Memory: a removed space now unloads its profile (it kept three processes and about 125 open files until Roar quit). Tabs an agent worked in and tabs that were in split view give back their frame and panel when they close, and the Bookmarks and Extensions menus no longer leak on every rebuild.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.47.3/Roar-1.47.3.dmg" type="application/octet-stream" sparkle:edSignature="b1Oh0M3LLNsR04aRrKfQP9o0RSZmojMhN9dqVJoRa5VWRoAp2rPQ0VzTr1cOydKbyhwkC5icsEDORWBzC1YtCw==" length="217404206"/>
+    </item>
   </channel>
 </rss>
