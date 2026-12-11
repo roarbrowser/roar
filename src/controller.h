@@ -406,6 +406,7 @@ class Controller {
   void SyncWindows();
   CefRefPtr<CefBrowserView> CreateTabView(const std::string& url, int space, bool ghost = false);
   void EndGhostSession();
+  void DropSpaceContext(int space);
   void SeedGhostTweaks();
   void IndexPage(Tab* tab);
   void SaveSlowSoon();

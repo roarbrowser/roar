@@ -74,6 +74,16 @@ static const bool g_veil_windows = [] {
 // reaches Quit, Hide or Minimize: Controller::OnMenuKey decides on the very event the menu is matching (a first
 // press, a repeat, or Chromium sending back one the page left unhandled), not on NSApp.currentEvent, which can
 // already be a later event by then. A click on a menu item still acts.
+// ROAR_LEAK_TEST: objects that must die with the menu or tab window they belong to, held weakly by kind
+// (platform::TestLiveObjects). Chromium's allocator hides them from heap(1), so the test counts them here.
+static NSMutableDictionary<NSString*, NSHashTable*>* g_leak_watch = nil;
+static void LeakWatch(NSString* kind, id obj) {
+  static const bool on = getenv("ROAR_LEAK_TEST") != nullptr;
+  if (!on || !obj) return;
+  if (!g_leak_watch) g_leak_watch = [[NSMutableDictionary alloc] init];
+  if (!g_leak_watch[kind]) g_leak_watch[kind] = [NSHashTable weakObjectsHashTable];
+  [g_leak_watch[kind] addObject:obj];
+}
 static std::string g_menu_test_log;  // ROAR_KEY_TEST: "<key><1 if a menu item took it>" per ⌘ key down.
 @interface RoarMainMenu : NSMenu
 @end
@@ -151,6 +161,7 @@ static std::string g_menu_test_log;  // ROAR_KEY_TEST: "<key><1 if a menu item t
       s.after_updates = restore ? roar::kAfterUpdatesRestore : roar::kAfterUpdatesNever;
     if (restore) roar::Controller::Get()->PrepareUpdateRestore(build);  // Saves settings too.
     else roar::State::Get().Save();
+    [alert release];  // No ARC here.
     install();
   });
   return YES;
@@ -268,8 +279,10 @@ static std::string g_menu_test_log;  // ROAR_KEY_TEST: "<key><1 if a menu item t
     if ([n[@"children"] isKindOfClass:[NSArray class]]) {
       NSMenuItem* holder = [menu addItemWithTitle:title action:nil keyEquivalent:@""];
       NSMenu* sub = [[NSMenu alloc] initWithTitle:title];
+      LeakWatch(@"submenu", sub);
       [self addLibraryNodes:n[@"children"] to:sub];
       holder.submenu = sub;
+      [sub release];  // No ARC here: the item keeps it. Every menu open leaked the whole tree before.
       holder.image = [NSImage imageWithSystemSymbolName:@"folder" accessibilityDescription:nil];
     } else if ([n[@"url"] isKindOfClass:[NSString class]]) {
       NSMenuItem* item = [menu addItemWithTitle:title action:@selector(runCommand:) keyEquivalent:@""];
@@ -299,8 +312,10 @@ static std::string g_menu_test_log;  // ROAR_KEY_TEST: "<key><1 if a menu item t
     NSMenuItem* holder = [menu addItemWithTitle:[NSString stringWithFormat:@"Read Later (%lu)", (unsigned long)later.count]
                                          action:nil keyEquivalent:@""];
     NSMenu* sub = [[NSMenu alloc] initWithTitle:@"Read Later"];
+    LeakWatch(@"submenu", sub);
     [self addLibraryNodes:later to:sub];
     holder.submenu = sub;
+    [sub release];
   }
   NSArray* bookmarks = lib[@"bookmarks"];
   if ([bookmarks isKindOfClass:[NSArray class]] && bookmarks.count) {
@@ -391,12 +406,14 @@ static std::string g_menu_test_log;  // ROAR_KEY_TEST: "<key><1 if a menu item t
     NSMenuItem* holder = [menu addItemWithTitle:x[@"name"] action:nil keyEquivalent:@""];
     if ([x[@"pinned"] boolValue]) holder.state = NSControlStateValueOn;
     NSMenu* sub = [[NSMenu alloc] initWithTitle:x[@"name"]];
+    LeakWatch(@"submenu", sub);
     target = sub;
     add([x[@"pinned"] boolValue] ? @"Unpin from Sidebar" : @"Pin to Sidebar",
         [@"extensionPin:" stringByAppendingString:x[@"id"]]);
     add(@"Details", [@"extension:" stringByAppendingString:x[@"id"]]);
     target = menu;
     holder.submenu = sub;
+    [sub release];
   }
 }
 - (void)quit:(id)sender {
@@ -661,7 +678,7 @@ void Notify(const std::string& title, const std::string& body, const std::string
   [center requestAuthorizationWithOptions:UNAuthorizationOptionAlert | UNAuthorizationOptionSound
                         completionHandler:^(BOOL granted, NSError*) {
                           if (!granted) return;
-                          UNMutableNotificationContent* c = [[UNMutableNotificationContent alloc] init];
+                          UNMutableNotificationContent* c = [[[UNMutableNotificationContent alloc] init] autorelease];  // No ARC here.
                           c.title = t;
                           c.body = b;
                           c.sound = UNNotificationSound.defaultSound;
@@ -714,7 +731,7 @@ void RelaunchAfterExit(const std::string& wipe_dir) {
     if (const char* v = getenv(key)) [args addObjectsFromArray:@[ @"--env", [NSString stringWithFormat:@"%s=%s", key, v] ]];
   [args addObject:NSBundle.mainBundle.bundlePath];
   if (Headless()) [args addObjectsFromArray:@[ @"--args", @"--headless=new" ]];
-  NSTask* run = [[NSTask alloc] init];
+  NSTask* run = [[[NSTask alloc] init] autorelease];
   run.executableURL = [NSURL fileURLWithPath:@"/usr/bin/nohup"];
   run.arguments = args;
   run.standardOutput = [NSFileHandle fileHandleWithNullDevice];
@@ -737,7 +754,7 @@ void LaunchInstance() {
   std::string name;
   for (int n = 2;; ++n)
     if (!InstanceRunning(InstanceDir(name = std::to_string(n)))) break;
-  NSTask* task = [[NSTask alloc] init];
+  NSTask* task = [[[NSTask alloc] init] autorelease];
   task.launchPath = @"/usr/bin/open";
   task.arguments = @[ @"-n", NSBundle.mainBundle.bundlePath, @"--args", NS("--instance=" + name) ];
   [task launch];
@@ -1162,6 +1179,14 @@ std::string TestWindowState(void* window) {
   return std::string(NSApp.isHidden ? "1" : "0") + (w.isMiniaturized ? " 1 " : " 0 ") + (g_menu_test_log.empty() ? "-" : g_menu_test_log);
 }
 
+std::string TestLiveObjects(int menu_fills) {
+  for (NSMenuItem* top in NSApp.mainMenu.itemArray)
+    for (int i = 0; i < menu_fills && (id)top.submenu.delegate == (id)g_menu_target; ++i) [g_menu_target menuNeedsUpdate:top.submenu];
+  std::string out;
+  for (NSString* kind in g_leak_watch) out += std::string(kind.UTF8String) + "=" + std::to_string(g_leak_watch[kind].allObjects.count) + " ";
+  return out;
+}
+
 bool IsLeftMouseDown() { return NSEvent.pressedMouseButtons & 1; }
 
 void TrackHorizontalDrag(void* window, std::function<void(int x)> on_move) {
@@ -1318,6 +1343,7 @@ void SetPaneNav(void* window, bool show, std::function<void(bool forward)> press
     nav = [[RoarPaneNav alloc] initWithContentRect:NSMakeRect(0, 0, 56, 28)
                                           styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
                                             backing:NSBackingStoreBuffered defer:NO];
+    LeakWatch(@"paneNav", nav);
     nav.releasedWhenClosed = NO;
     nav.opaque = NO;
     nav.backgroundColor = [NSColor colorWithSRGBRed:0x2a / 255.0 green:0x1d / 255.0 blue:0x12 / 255.0 alpha:0xd8 / 255.0];
@@ -1330,13 +1356,14 @@ void SetPaneNav(void* window, bool show, std::function<void(bool forward)> press
       NSButton* b = [NSButton buttonWithTitle:i ? @"›" : @"‹" target:nav action:i ? @selector(forward:) : @selector(back:)];
       b.bordered = NO;
       b.toolTip = i ? @"Forward" : @"Back";
-      b.attributedTitle = [[NSAttributedString alloc] initWithString:b.title attributes:@{
+      b.attributedTitle = [[[NSAttributedString alloc] initWithString:b.title attributes:@{
         NSFontAttributeName : [NSFont boldSystemFontOfSize:15],
-        NSForegroundColorAttributeName : [NSColor colorWithSRGBRed:0xfb / 255.0 green:0xee / 255.0 blue:0xdd / 255.0 alpha:1]}];
+        NSForegroundColorAttributeName : [NSColor colorWithSRGBRed:0xfb / 255.0 green:0xee / 255.0 blue:0xdd / 255.0 alpha:1]}] autorelease];
       b.frame = NSMakeRect(4 + i * 24, 2, 24, 24);
       [nav.contentView addSubview:b];
     }
     objc_setAssociatedObject(w, &kNavKey, nav, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [nav release];  // No ARC here: the tab window keeps it and lets it go when it closes. Each split tab leaked its panel before.
   }
   nav.press = ^(BOOL forward) { press(forward); };
   NSRect f = w.frame;
@@ -1397,6 +1424,8 @@ void SetDrivenFrame(void* tab_window, bool show) {
     panel.releasedWhenClosed = NO;
     panel.opaque = NO;
     panel.backgroundColor = NSColor.clearColor;
+    LeakWatch(@"agentFrame", panel);
+    LeakWatch(@"agentFrameTab", tab);
     panel.sharingType = NSWindowSharingNone;  // Hidden from capture, so recordings never show it.
     panel.ignoresMouseEvents = YES;
     panel.hasShadow = NO;
@@ -1427,11 +1456,30 @@ void SetDrivenFrame(void* tab_window, bool show) {
     [root addSublayer:tag];
     [root addSublayer:text];
     frames[key] = panel;
-    // The frame follows the tab window when the layout resizes it; a closed tab drops its frame.
-    [NSNotificationCenter.defaultCenter addObserverForName:NSWindowDidResizeNotification object:tab queue:nil
-                                                usingBlock:^(NSNotification*) { LayoutDrivenFrame(panel, tab); }];
-    [NSNotificationCenter.defaultCenter addObserverForName:NSWindowWillCloseNotification object:tab queue:nil
-                                                usingBlock:^(NSNotification*) { [panel orderOut:nil]; [frames removeObjectForKey:key]; }];
+    [panel release];  // No ARC here: |frames| keeps it until the tab closes.
+    // The frame follows the tab window when the layout resizes it; a closed tab drops its frame and both
+    // observers. Their blocks hold the panel and the tab window, so observers left in place kept every
+    // tab an agent had worked in, window and frame, for the rest of the run.
+    NSNotificationCenter* center = NSNotificationCenter.defaultCenter;
+    __block id resized = nil;
+    __block id closed = nil;
+    resized = [[center addObserverForName:NSWindowDidResizeNotification object:tab queue:nil
+                               usingBlock:^(NSNotification*) { LayoutDrivenFrame(panel, tab); }] retain];
+    closed = [[center addObserverForName:NSWindowWillCloseNotification object:tab queue:nil
+                              usingBlock:^(NSNotification*) {
+      [panel.parentWindow removeChildWindow:panel];
+      [panel orderOut:nil];
+      [frames removeObjectForKey:key];
+      id a = resized, b = closed;
+      resized = closed = nil;
+      // After this notification is through: removing an observer frees the block that is running.
+      dispatch_async(dispatch_get_main_queue(), ^{
+        if (a) [center removeObserver:a];
+        if (b) [center removeObserver:b];
+        [a release];
+        [b release];
+      });
+    }] retain];
   }
   LayoutDrivenFrame(panel, tab);
   if (panel.parentWindow != tab) {
@@ -1544,7 +1592,7 @@ void UpdateChromium(void* window) {
   NSString* root = @ROAR_SOURCE_DIR;
   NSWindow* win = Win(window) ?: NSApp.keyWindow;
   auto show = ^(NSString* title, NSString* text, NSArray<NSString*>* buttons, void (^done)(NSInteger)) {
-    NSAlert* alert = [[NSAlert alloc] init];
+    NSAlert* alert = [[[NSAlert alloc] init] autorelease];  // No ARC here; the sheet keeps it while it is up.
     alert.messageText = title;
     alert.informativeText = text;
     for (NSString* b in buttons) [alert addButtonWithTitle:b];
@@ -1603,19 +1651,19 @@ void UpdateChromium(void* window) {
 }
 
 void ChooseLookback(void* window, const std::string& what, std::function<void(double since)> done) {
-  NSAlert* alert = [[NSAlert alloc] init];
+  NSAlert* alert = [[[NSAlert alloc] init] autorelease];  // No ARC here; the sheet keeps it while it is up.
   alert.messageText = [NSString stringWithFormat:@"Clear %@ in this space", NS(what)];
   alert.informativeText = @"How far back?";
   NSTextField* amount = [NSTextField textFieldWithString:@"1"];
   amount.frame = NSMakeRect(0, 0, 60, 24);
-  NSNumberFormatter* digits = [[NSNumberFormatter alloc] init];
+  NSNumberFormatter* digits = [[[NSNumberFormatter alloc] init] autorelease];
   digits.minimum = @1;
   digits.allowsFloats = NO;
   amount.formatter = digits;
-  NSPopUpButton* unit = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(68, 0, 120, 24) pullsDown:NO];
+  NSPopUpButton* unit = [[[NSPopUpButton alloc] initWithFrame:NSMakeRect(68, 0, 120, 24) pullsDown:NO] autorelease];
   [unit addItemsWithTitles:@[ @"Hours", @"Days", @"Weeks", @"Months" ]];
   [unit selectItemAtIndex:1];
-  NSView* box = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 188, 24)];
+  NSView* box = [[[NSView alloc] initWithFrame:NSMakeRect(0, 0, 188, 24)] autorelease];
   [box addSubview:amount];
   [box addSubview:unit];
   alert.accessoryView = box;
@@ -1634,7 +1682,7 @@ void ChooseLookback(void* window, const std::string& what, std::function<void(do
 
 void ConfirmDownload(void* window, const std::string& name, const std::string& host,
                      std::function<void(bool allow)> done) {
-  NSAlert* alert = [[NSAlert alloc] init];
+  NSAlert* alert = [[[NSAlert alloc] init] autorelease];  // No ARC here; the sheet keeps it while it is up.
   alert.messageText = [NSString stringWithFormat:@"Download \u201c%@\u201d?", NS(name)];
   alert.informativeText = [NSString stringWithFormat:@"%@ wants to save a file that can run programs on your Mac.",
                                                         NS(host.empty() ? "This page" : host)];
@@ -1650,18 +1698,18 @@ void QuarantineDownload(const std::string& path, const std::string& url) {
   NSDictionary* props = nil;
   [file getResourceValue:&props forKey:NSURLQuarantinePropertiesKey error:nil];
   if (props) return;  // Chromium's own quarantine, with its origin data.
-  NSMutableDictionary* q = [@{
+  NSMutableDictionary* q = [[@{
     (__bridge NSString*)kLSQuarantineAgentNameKey : @"Roar",
     (__bridge NSString*)kLSQuarantineTypeKey : (__bridge NSString*)kLSQuarantineTypeWebDownload,
-  } mutableCopy];
+  } mutableCopy] autorelease];
   if (NSURL* origin = url.empty() ? nil : [NSURL URLWithString:NS(url)]) q[(__bridge NSString*)kLSQuarantineDataURLKey] = origin;
   [file setResourceValue:q forKey:NSURLQuarantinePropertiesKey error:nil];
 }
 
 void PopupMenu(const std::vector<std::string>& titles, std::function<void(int index)> done) {
-  NSMenu* menu = [[NSMenu alloc] init];
+  NSMenu* menu = [[[NSMenu alloc] init] autorelease];  // No ARC here.
   menu.autoenablesItems = NO;
-  RoarMenuPick* target = [[RoarMenuPick alloc] init];
+  RoarMenuPick* target = [[[RoarMenuPick alloc] init] autorelease];
   target.picked = -1;
   for (size_t i = 0; i < titles.size(); ++i) {
     const std::string& t = titles[i];
@@ -1718,7 +1766,7 @@ bool OpenInApp(void* window, const std::string& url) {
   NSURL* app = u ? [NSWorkspace.sharedWorkspace URLForApplicationToOpenURL:u] : nil;
   if (!app) return false;
   NSString* name = [NSFileManager.defaultManager displayNameAtPath:app.path].stringByDeletingPathExtension;
-  NSAlert* alert = [[NSAlert alloc] init];
+  NSAlert* alert = [[[NSAlert alloc] init] autorelease];  // No ARC here; the sheet keeps it while it is up.
   alert.messageText = [NSString stringWithFormat:@"Open \u201c%@\u201d?", name];
   alert.informativeText = @"This page wants to open an app on your Mac.";
   [alert addButtonWithTitle:@"Cancel"];

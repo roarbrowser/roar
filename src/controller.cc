@@ -2394,6 +2394,7 @@ CefRefPtr<CefRequestContext> Controller::ContextFor(int space) {
 }
 
 void Controller::OnSpaceReady(int space) {
+  if (space != kGhostContext && !contexts_.count(space)) return;  // Removed before its profile had loaded (DropSpaceContext).
   // A ghost profile's tabs wait for its Site tweaks, so the first page already runs the copies.
   if (space == kGhostContext && ghost_tweaks_session_ != ghost_session_) return SeedGhostTweaks();
   ready_spaces_.insert(space);
@@ -2490,6 +2491,7 @@ void Controller::EndGhostSession() {
     // The off-the-record profile goes with its context and never touched the disk. The space's Site tweaks
     // waits for this to register any change it got meanwhile (sw.js waitForGhostEnd).
     SetTweaksInGhost(SpaceContext(ghost_space_), false);
+    DropSpaceContext(ghost_space_);  // Its space was removed while the session ran.
     return;
   }
   // Now for the cookies and cache, which the open files keep only until they close (macOS unlinks them anyway).
@@ -4083,7 +4085,7 @@ void Controller::ClaudeAlert(CefRefPtr<CefDictionaryValue> d) {
   if (auto term = d->GetDictionary("term"); state == "idle" && term && term->GetType("pid") == VTYPE_INT && term->GetInt("pid") > 1)
     CefPostDelayedTask(TID_UI, base::BindOnce([](std::string id, int pid, int gen) {
       Controller* c = Controller::Get();
-      if (c->claude_idle_gen_[id] != gen) return;
+      if (auto g = c->claude_idle_gen_.find(id); g == c->claude_idle_gen_.end() || g->second != gen) return;  // No entry: the session ended.
       std::ifstream in(std::filesystem::path(State::Get().Dir()) / "agent-mcp" / (std::to_string(pid) + ".json"));
       auto v = CefParseJSON(std::string((std::istreambuf_iterator<char>(in)), {}), JSON_PARSER_RFC);
       if (v && v->GetType() == VTYPE_DICTIONARY && v->GetDictionary()->GetType("owner") == VTYPE_STRING)
@@ -4268,6 +4270,9 @@ void Controller::ClaudeTick(bool again) {
     claude_acked_.erase(it->first);
     claude_seen_.erase(it->first);
     claude_turns_.erase(it->first);
+    claude_idle_gen_.erase(it->first);
+    claude_renames_.erase(it->first);
+    claude_sent_names_.erase(it->first);
     it = claude_states_.erase(it);
     SyncAlertBadge();
   }
@@ -4686,6 +4691,23 @@ void Controller::RenameSpace(int id, const std::string& name) {
 }
 
 // Archives the space's tabs and forgets the space. Its profile stays on disk.
+// A removed space gives its profile's memory back. Its context used to stay in |contexts_|, which kept the
+// profile loaded until Roar quit: every extension's renderer, some 125 open files and about 25 MB here for each
+// space removed. Restoring the space from Recently Closed makes the context again (ContextFor).
+void Controller::DropSpaceContext(int space) {
+  if (space <= 0 || State::Get().FindSpace(space)) return;
+  auto it = contexts_.find(space);
+  if (it == contexts_.end()) return;
+  // A ghost session started from this space is the off-the-record child of its profile: EndGhostSession asks again.
+  if (g_ghost_otr && ghost_space_ == space && contexts_.count(kGhostContext)) return;
+  // Pages of the profile that are no tab (a hidden mail page, an extension's popup or window) would hold it.
+  auto all = browsers_;
+  for (const auto& [id, b] : all)
+    if (b->IsValid() && b->GetHost()->GetRequestContext()->IsSame(it->second)) b->GetHost()->CloseBrowser(true);
+  contexts_.erase(it);
+  ready_spaces_.erase(space);
+}
+
 void Controller::RemoveSpace(int id) {
   State& state = State::Get();
   if (id == 0 || !state.FindSpace(id)) return;  // Space 0 is the default profile.
@@ -4705,6 +4727,7 @@ void Controller::RemoveSpace(int id) {
                                     [&](const TabGroup& g) { return g.space == id; }),
                      state.groups.end());
   if (cdp_detach_hidden_) cdp_detach_hidden_();  // Popups of the space have no tab to archive; their profile now matches no space.
+  DropSpaceContext(id);
   PushSidebar();
   SaveSoon();
 }
@@ -6708,6 +6731,17 @@ bool Controller::HandleQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> 
     platform::PostTestKey(t->window->GetWindowHandle(), k[0], int_arg("code"), std::max(1, int_arg("presses")),
                           msg->GetBool("noise"), msg->GetBool("pageFirst"), msg->GetBool("bounce"));
     callback->Success("");
+#if defined(__APPLE__)
+  } else if (cmd == "test.leaks" && getenv("ROAR_LEAK_TEST")) {
+    // Test hook (tests/leaks_test.mjs): counts of what must not outlive its tab, menu, space or session.
+    // frame: a tab to give the agent frame. links: a tab to give one chat search link. menus: menu rebuilds to run first.
+    if (Tab* t = FindTab(int_arg("frame")); t && t->window) platform::SetDrivenFrame(t->window->GetWindowHandle(), true);
+    if (Tab* t = FindTab(int_arg("links")); t && t->view && t->view->GetBrowser())
+      g_chat_search_links[t->view->GetBrowser()->GetIdentifier()].insert("https://example.com/");
+    callback->Success("{\"objects\":\"" + platform::TestLiveObjects(int_arg("menus")) + "\",\"chatLinks\":" +
+                      std::to_string(g_chat_search_links.size()) + ",\"straySeen\":" + std::to_string(stray_seen_.size()) +
+                      ",\"contexts\":" + std::to_string(contexts_.size()) + ",\"browsers\":" + std::to_string(browsers_.size()) + "}");
+#endif
   } else if (cmd == "space.switch") {
     SwitchSpace(int_arg("id"));
     callback->Success("");
@@ -7753,6 +7787,9 @@ void Controller::OnBrowserClosed(CefRefPtr<CefBrowser> browser) {
   browsers_.erase(browser->GetIdentifier());
   media_watchers_.erase(browser->GetIdentifier());
   key_pass_.erase(browser->GetIdentifier());
+  // Kept per browser, so they go with it: a chat tab's search links (up to 500 addresses) stayed for the whole run.
+  stray_seen_.erase(browser->GetIdentifier());
+  g_chat_search_links.erase(browser->GetIdentifier());
   if (auto w = ext_window_of_.find(browser->GetIdentifier()); w != ext_window_of_.end()) {
     shown_windows_.erase(std::remove_if(shown_windows_.begin(), shown_windows_.end(),
                                         [&](const auto& e) { return e.first == w->second; }),

@@ -12,7 +12,7 @@ using roar::Controller;
 
 @implementation RoarScriptTab
 + (instancetype)withId:(int)tabId {
-  RoarScriptTab* tab = [[RoarScriptTab alloc] init];
+  RoarScriptTab* tab = [[[RoarScriptTab alloc] init] autorelease];  // No ARC here.
   tab.tabId = tabId;
   return tab;
 }
@@ -60,10 +60,10 @@ using roar::Controller;
 }
 - (NSScriptObjectSpecifier*)objectSpecifier {
   NSScriptClassDescription* appDesc = (NSScriptClassDescription*)[NSApp classDescription];
-  return [[NSUniqueIDSpecifier alloc] initWithContainerClassDescription:appDesc
-                                                     containerSpecifier:nil
-                                                                    key:@"roarTabs"
-                                                               uniqueID:@(self.tabId)];
+  return [[[NSUniqueIDSpecifier alloc] initWithContainerClassDescription:appDesc
+                                                      containerSpecifier:nil
+                                                                     key:@"roarTabs"
+                                                                uniqueID:@(self.tabId)] autorelease];
 }
 @end
 

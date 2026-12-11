@@ -93,6 +93,10 @@ void PostTestKey(void* window, char letter, int native_key, int presses, bool no
 // Test hook: "<app hidden 0|1> <window minimized 0|1> <menu log>": the log has "<key><1|0>" for each ⌘ key down
 // the app menu matched itself, 1 when one of its items took it (Quit, Hide, Minimize…). "-" when empty.
 std::string TestWindowState(void* window);
+// Test hook (ROAR_LEAK_TEST, tests/leaks_test.mjs): how many of the native objects that must go with their
+// menu or tab window are still alive, as "kind=n ...". Rebuilds the History, Bookmarks and Extensions menus
+// |menu_fills| times first. Mac only.
+std::string TestLiveObjects(int menu_fills);
 bool IsLeftMouseDown();
 // Follows the left mouse button across all of Roar's windows until it is
 // released, calling on_move with the cursor's x in the window's coordinates.
