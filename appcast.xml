@@ -960,5 +960,15 @@ Tabs not in front unload after 30 minutes and reload when you show them. Change 
       <description><![CDATA[Memory: a removed space now unloads its profile (it kept three processes and about 125 open files until Roar quit). Tabs an agent worked in and tabs that were in split view give back their frame and panel when they close, and the Bookmarks and Extensions menus no longer leak on every rebuild.]]></description>
       <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.47.3/Roar-1.47.3.dmg" type="application/octet-stream" sparkle:edSignature="b1Oh0M3LLNsR04aRrKfQP9o0RSZmojMhN9dqVJoRa5VWRoAp2rPQ0VzTr1cOydKbyhwkC5icsEDORWBzC1YtCw==" length="217404206"/>
     </item>
+    <item>
+      <title>1.48.0</title>
+      <pubDate>Mon, 14 Dec 2026 01:49:36 +0000</pubDate>
+      <sparkle:channel>beta</sparkle:channel>
+      <sparkle:version>14800</sparkle:version>
+      <sparkle:shortVersionString>1.48.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Picture-in-picture when you switch tabs: a video playing with sound moves into a floating window when you leave its tab and closes when you come back. Turn it off in Settings > Tabs & Sidebar.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.48.0/Roar-1.48.0.dmg" type="application/octet-stream" sparkle:edSignature="cYpZEuYmkAkPfAPwyg50ZQ2rWpgF8+VWT89QPXDkc1m/r/hPotyiy00tMRvJG8a/eEr3hOFCzf/2gMEHgQ12Cg==" length="217399006"/>
+    </item>
   </channel>
 </rss>
