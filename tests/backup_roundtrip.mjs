@@ -78,9 +78,18 @@ async function storage(mark) {
   await until(async () => (await targets()).filter((t) => t.type === 'service_worker' && t.url.startsWith('chrome-extension://')).length >= 3, 'extension workers');
   for (const t of (await targets()).filter((t) => t.type === 'service_worker' && t.url.startsWith('chrome-extension://'))) {
     const name = await until(() => evalIn(t, 'chrome.runtime.getManifest().name'), 'extension worker ready');  // A worker can be listed before its context starts.
-    if (mark && name !== 'Roar backup test') await evalIn(t, `chrome.storage.local.set({ roarBackupTest: 'filter list kept' })`);
-    // uBOL reschedules its deferred jobs at every launch: not state a backup carries.
-    out[name] = await evalIn(t, `self.dump ? self.dump() : chrome.storage.local.get(null).then((s) => { delete s.deferredJobs; return JSON.stringify(s); })`);
+    // Chromium 158 also lists built-in component workers ("Gemini in Chrome") whose context has no
+    // chrome.storage: they carry no state and never answer the dump, so skip them (a worker can also
+    // be recycled between listing and evaluation, hence the short retry before skipping).
+    let storage = false;
+    for (let i = 0; i < 4 && !storage; i++) { try { storage = await evalIn(t, '!!(chrome && chrome.storage)'); } catch {} if (!storage) await sleep(500); }
+    if (!storage) { console.log(`     ${name}: no chrome.storage, skipped`); continue; }
+    // A worker can be recycled mid-eval (uBOL restarts its worker at launch): retry until it answers.
+    out[name] = await until(async () => {
+      if (mark && name !== 'Roar backup test') await evalIn(t, `chrome.storage.local.set({ roarBackupTest: 'filter list kept' })`);
+      // uBOL reschedules its deferred jobs at every launch: not state a backup carries.
+      return evalIn(t, `self.dump ? self.dump() : chrome.storage.local.get(null).then((s) => { delete s.deferredJobs; return JSON.stringify(s); })`);
+    }, `storage of ${name}`);
   }
   return out;
 }
@@ -159,7 +168,10 @@ try {
 } catch (e) {
   check(false, e.message);
 }
-if (!process.env.KEEP) rmSync(TMP, { recursive: true, force: true });
+// A failed check can land between a launch and its quit: the last Roar may still be writing into
+// TMP. Never race it against the removal, and give APFS retries for a half-deleted tree (ENOTEMPTY).
+if (current?.exitCode === null) { current.kill(); await Promise.race([current.done, sleep(5000)]); }
+if (!process.env.KEEP) rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 else console.log('kept ' + TMP);
 console.log(fail ? `${fail} failed` : 'round trip passed');
 process.exit(fail ? 1 : 0);
