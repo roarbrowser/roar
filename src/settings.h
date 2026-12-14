@@ -57,6 +57,7 @@ struct Settings {
   std::string hermit_url;  // A Hermit service whose opencode sessions and board show in the sidebar (controller_hermit.cc).
                            // Its password lives in the Keychain (kHermitSecret), never here.
   bool clean_links = true;
+  bool auto_pip = true;  // A video playing with sound goes into picture in picture when you switch away from its tab.
   bool clean_safelinks = true, clean_mcas = true, clean_tracking = true;  // Which cleanups CleanLink does (CleanOptions).
   std::string clean_params;  // The user's own query parameters to drop from copied links, comma-separated.
   std::string agent_hidden;  // Agent sessions hidden in the sidebar, JSON {sessionId: hiddenAtMs} (sidebar.html).
@@ -138,6 +139,7 @@ inline const std::vector<SettingField>& SettingFields() {
       {"pinnedColumns", &Settings::pinned_columns, true},
       {"pinnedCentered", &Settings::pinned_centered, true},
       {"cleanLinks", &Settings::clean_links, true},
+      {"autoPip", &Settings::auto_pip, true},
       {"cleanSafeLinks", &Settings::clean_safelinks, true},
       {"cleanMcas", &Settings::clean_mcas, true},
       {"cleanTracking", &Settings::clean_tracking, true},

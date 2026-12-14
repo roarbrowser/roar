@@ -208,6 +208,10 @@ class Controller {
   // The tab's best video (0: the active tab), in any frame, even where the site turned it off (pip_runner.h).
   void PictureInPicture(int tab_id = 0);
   void OnPipResult(int tab_id, const std::string& result);
+  // The person switched tabs (sidebar, ⌃Tab, ⌘1-9): shows |id|, then puts the tab they left in picture in picture
+  // when it plays a video with sound (settings.auto_pip). Agents, Roar's own switches and closing a tab use
+  // ActivateTab, which only closes the picture in picture this opened for the tab coming back.
+  void ActivateTabByPerson(int id);
   void FloatActiveTab();
   void SetFaviconData(int tab_id, const std::string& url, const std::string& data);
   void DockTab(int id);
@@ -524,6 +528,16 @@ class Controller {
   // ⌃Tab cycling: the most-recently-used order is frozen while the presses keep coming.
   std::vector<int> cycle_order_;
   std::map<int, double> cycle_saved_;
+  // Automatic picture in picture: the tab it was opened for and that video's currentSrc; |entering| while the
+  // request runs. Cleared by a manual toggle, so picture in picture the person opened is never closed for them.
+  struct AutoPip {
+    int tab = 0;
+    std::string src;
+    bool entering = false;
+  } auto_pip_;
+  void AutoPipLeave(int tab_id);
+  void AutoPipReturn(int tab_id);
+  void OnAutoPipResult(int tab_id, const std::string& result);
   size_t cycle_index_ = 0;
   double cycle_at_ = 0;
   CefRefPtr<CefWindow> ext_popup_;

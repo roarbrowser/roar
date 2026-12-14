@@ -15,6 +15,11 @@
 // event so they can't close the window again. Only a Permissions-Policy that turns the feature off still wins
 // ("blocked"); Controller::OnPipResult floats the tab instead.
 //
+// Automatic picture in picture (Controller::AutoPipLeave/AutoPipReturn) runs the same survey with its own pick: only
+// a <video> that plays with sound (an audio track, not muted, volume above 0) counts, the largest one shown wins,
+// canvases never do. kAutoEnter leaves a tab that already has picture in picture alone ("already") and answers
+// "enter\t<currentSrc>"; kAutoExit leaves it only while that same video is still in the window.
+//
 // Everything runs on the UI thread. Ids sent with SendDevToolsMessage start far above CEF's own counter for
 // ExecuteDevToolsMethod, so they never collide with another observer's calls.
 #pragma once
@@ -37,11 +42,14 @@ namespace roar {
 
 class PipRunner : public CefDevToolsMessageObserver {
  public:
-  // |done| gets "enter", "exit", "none" (no video or canvas), "blocked" (the page's policy forbids it) or "error".
+  // |done| gets "enter", "exit", "none" (no video or canvas), "blocked" (the page's policy forbids it) or "error";
+  // the automatic modes also "already" (kAutoEnter) and "enter\t<currentSrc>".
   using Done = std::function<void(const std::string&)>;
+  enum Mode { kToggle, kAutoEnter, kAutoExit };
 
-  static void Run(CefRefPtr<CefBrowser> browser, Done done) {
-    CefRefPtr<PipRunner> runner = new PipRunner(browser, std::move(done));
+  // |src| (kAutoExit): the currentSrc kAutoEnter reported, so another video the page put in the window stays.
+  static void Run(CefRefPtr<CefBrowser> browser, Done done, Mode mode = kToggle, const std::string& src = "") {
+    CefRefPtr<PipRunner> runner = new PipRunner(browser, std::move(done), mode, src);
     runner->registration_ = browser->GetHost()->AddDevToolsMessageObserver(runner);
     runner->Start();
   }
@@ -81,7 +89,8 @@ class PipRunner : public CefDevToolsMessageObserver {
     bool active = false;
   };
 
-  PipRunner(CefRefPtr<CefBrowser> browser, Done done) : browser_(browser), done_(std::move(done)) {}
+  PipRunner(CefRefPtr<CefBrowser> browser, Done done, Mode mode, const std::string& src)
+      : browser_(browser), done_(std::move(done)), mode_(mode), src_(src) {}
 
   void Handle(CefRefPtr<CefValue> value) {
     if (finished_) return;
@@ -141,8 +150,16 @@ class PipRunner : public CefDevToolsMessageObserver {
       }
     } else if (req.kind == kWorld && result && result->GetType("executionContextId") == VTYPE_INT) {
       int context = result->GetInt("executionContextId");
-      Evaluate(req.session, context, std::string("(() => {") + kPick + "\n  const v = pick();" +
-                                         " return { active: !!document.pictureInPictureElement, score: v ? v.score : -1 };\n})()",
+      std::string active = "!!document.pictureInPictureElement";
+      if (mode_ == kAutoExit) {
+        auto src = CefValue::Create();
+        src->SetString(src_);
+        active = "!!document.pictureInPictureElement && document.pictureInPictureElement.currentSrc === " +
+                 CefWriteJSON(src, JSON_WRITER_DEFAULT).ToString();
+      }
+      Evaluate(req.session, context, std::string("(() => {") + (mode_ == kToggle ? kPick : kPickAudible) +
+                                         "\n  const v = pick();" + " return { active: " + active +
+                                         ", score: v ? v.score : -1 };\n})()",
                false, {kSurvey, req.session, context});
     } else if (req.kind == kSurvey) {
       auto inner = result ? result->GetDictionary("result") : nullptr;
@@ -168,6 +185,14 @@ class PipRunner : public CefDevToolsMessageObserver {
 
   void Decide() {
     acting_ = true;
+    if (mode_ == kAutoEnter) {
+      // Picture in picture the person (or the page) already opened in this tab stays as it is.
+      for (const auto& c : candidates_)
+        if (c.active) return Finish("already", false);
+    } else if (mode_ == kAutoExit) {
+      bool active = std::any_of(candidates_.begin(), candidates_.end(), [](const Candidate& c) { return c.active; });
+      if (!active) return Finish("none", false);  // The person closed it, or another video took the window.
+    }
     for (const auto& c : candidates_)
       if (c.active)
         return Evaluate(c.session, c.context,
@@ -177,6 +202,22 @@ class PipRunner : public CefDevToolsMessageObserver {
     for (const auto& c : candidates_)
       if (c.score >= 0 && (!best || c.score > best->score)) best = &c;
     if (!best) return Finish("none", false);
+    if (mode_ == kAutoEnter) {
+      std::string script = std::string("(async () => {") + kPickAudible + R"JS(
+  const best = pick();
+  if (!best) return 'none';
+  if (document.pictureInPictureElement) return 'already';
+  const v = best.v;
+  const off = v.disablePictureInPicture || v.hasAttribute('disablepictureinpicture');
+  v.removeAttribute('disablepictureinpicture');
+  v.disablePictureInPicture = false;
+  if (!document.pictureInPictureEnabled) return 'blocked';
+  if (off) addEventListener('enterpictureinpicture', (e) => e.stopImmediatePropagation(), { capture: true, once: true });
+  try { await HTMLVideoElement.prototype.requestPictureInPicture.call(v); return 'enter\t' + v.currentSrc; }
+  catch (e) { return 'error:' + (e && e.message); }
+})())JS";
+      return Evaluate(best->session, best->context, script, true, {kAct, best->session, best->context});
+    }
     std::string script = std::string("(async () => {") + kPick + R"JS(
   const best = pick();
   if (!best) return 'none';
@@ -332,8 +373,34 @@ class PipRunner : public CefDevToolsMessageObserver {
     return best;
   };)JS";
 
+  // pick() for automatic picture in picture: the largest shown <video> that is playing with sound, as { v, score }.
+  // An audio track shows as decoded audio (a file or stream) or an audio track on its MediaStream (a call).
+  static constexpr const char* kPickAudible = R"JS(
+  const pick = () => {
+    const vids = [];
+    const walk = (root) => {
+      vids.push(...root.querySelectorAll('video'));
+      for (const el of root.querySelectorAll('*')) if (el.shadowRoot) walk(el.shadowRoot);
+    };
+    walk(document);
+    let best = null;
+    for (const v of vids) {
+      if (v.paused || v.ended || v.muted || !(v.volume > 0) || v.readyState < 3) continue;
+      const stream = v.srcObject && typeof v.srcObject.getAudioTracks === 'function' ? v.srcObject : null;
+      if (!(v.webkitAudioDecodedByteCount > 0) && !(stream && stream.getAudioTracks().some((t) => t.enabled))) continue;
+      const r = v.getBoundingClientRect();
+      const w = Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0));
+      const h = Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
+      const score = Math.min(w * h, 1e8);
+      if (!best || score > best.score) best = { v, score };
+    }
+    return best;
+  };)JS";
+
   CefRefPtr<CefBrowser> browser_;
   Done done_;
+  Mode mode_ = kToggle;
+  std::string src_;
   CefRefPtr<CefRegistration> registration_;
   std::map<int, Request> pending_;
   std::vector<std::string> sessions_;

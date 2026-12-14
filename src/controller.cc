@@ -2752,6 +2752,48 @@ void Controller::ActivateTab(int id) {
   win_->shell->SetTitle(tab->title.empty() ? "Roar" : tab->title);
   PushSidebar();
   SaveSoon();
+  AutoPipReturn(id);
+}
+
+void Controller::ActivateTabByPerson(int id) {
+  int left = win_->shell ? win_->active_id : 0;
+  ActivateTab(id);
+  if (left && left != win_->active_id) AutoPipLeave(left);
+}
+
+// Chrome's automatic picture in picture: the tab the person just left, if it plays a video with sound. Gated on
+// MediaWatcher's audible flag (no probe of its own, no timer); pip_runner.h decides which video, if any.
+void Controller::AutoPipLeave(int tab_id) {
+  Tab* tab = FindTab(tab_id);
+  if (!State::Get().settings.auto_pip || !tab || !tab->audible || tab->muted) return;
+  // Still on screen (the other split pane, a floating tab), or a tab an agent works in.
+  if (tab->floating || IsVisible(tab_id) || !tab->mcp_owner.empty() || tab->agent_active) return;
+  auto browser = tab->view ? tab->view->GetBrowser() : nullptr;
+  if (!browser) return;
+  auto_pip_ = {tab_id, "", true};
+  PipRunner::Run(browser, [tab_id](const std::string& r) { Controller::Get()->OnAutoPipResult(tab_id, r); },
+                 PipRunner::kAutoEnter);
+}
+
+void Controller::OnAutoPipResult(int tab_id, const std::string& result) {
+  bool entered = StartsWith(result, "enter\t");
+  if (getenv("ROAR_VIEW_TEST")) fprintf(stderr, "autopip: %s\n", entered ? "enter" : result.c_str());
+  if (result == "exit" || auto_pip_.tab != tab_id || !auto_pip_.entering) return;
+  if (!entered) return void(auto_pip_ = {});
+  auto_pip_ = {tab_id, result.substr(6), false};
+  // The person came back before the window opened.
+  if (Tab* tab = FindTab(tab_id); tab && IsVisible(tab_id)) AutoPipReturn(tab_id);
+}
+
+void Controller::AutoPipReturn(int tab_id) {
+  if (auto_pip_.tab != tab_id || auto_pip_.entering) return;  // An open request closes it when it lands.
+  std::string src = auto_pip_.src;
+  auto_pip_ = {};
+  Tab* tab = FindTab(tab_id);
+  auto browser = tab && tab->view ? tab->view->GetBrowser() : nullptr;
+  if (!browser) return;
+  PipRunner::Run(browser, [tab_id](const std::string& r) { Controller::Get()->OnAutoPipResult(tab_id, r); },
+                 PipRunner::kAutoExit, src);
 }
 
 void Controller::Relayout() {
@@ -3355,6 +3397,7 @@ void Controller::PictureInPicture(int tab_id) {
   auto browser = tab && tab->view ? tab->view->GetBrowser() : nullptr;
   if (!browser) return ShowHint("No video or canvas on this page.");
   int id = tab->id;
+  auto_pip_ = {};  // Whatever the person does by hand stays theirs.
   PipRunner::Run(browser, [id](const std::string& result) { Controller::Get()->OnPipResult(id, result); });
 }
 
@@ -5267,7 +5310,7 @@ void Controller::CycleTabs(int step) {
   cycle_index_ = static_cast<size_t>(((static_cast<int>(cycle_index_) + step) % n + n) % n);
   int target = cycle_order_[cycle_index_];
   int start = cycle_order_[0];
-  ActivateTab(target);
+  ActivateTabByPerson(target);
   for (const auto& [id, saved] : cycle_saved_)
     if (Tab* t = FindTab(id); t && id != target) t->last_active = id == start ? now - 1 : saved;
   if (Tab* t = FindTab(target)) ShowHint(t->title.empty() ? HttpHost(t->url) : t->title);
@@ -6372,7 +6415,7 @@ bool Controller::HandleQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> 
     callback->Success("");
   } else if (cmd == "tab.activate") {
     HideCommandBar();
-    ActivateTab(int_arg("id"));
+    ActivateTabByPerson(int_arg("id"));
     callback->Success("");
   } else if (cmd == "tab.close") {
     CloseTab(int_arg("id"));
@@ -8292,7 +8335,7 @@ bool Controller::OnKey(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event, 
       for (const auto& t : tabs_)
         if (t.space == State::Get().active_space && !t.pinned) ids.push_back(t.id);
       size_t i = key == '9' ? ids.size() - 1 : static_cast<size_t>(key - '1');
-      if (i < ids.size()) ActivateTab(ids[i]);
+      if (i < ids.size()) ActivateTabByPerson(ids[i]);
       return true;
     }
   }
