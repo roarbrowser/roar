@@ -141,6 +141,8 @@ CURV=$(sed -n 's/.*<key>CFBundleShortVersionString<\/key><string>\([0-9.]*\)<\/s
 NEWV=$(awk -F. '{printf "%d.%d.%d", $1, $2, $3 + 1}' <<<"$CURV")
 NOTES="Chromium security update: Chromium $CHROMIUM (CEF $CEFVER)"
 [[ -n $OLD_CHROMIUM ]] && NOTES="$NOTES, replacing $OLD_CHROMIUM"
-step "roar-ship $NEWV (the daemon signs after Kes acknowledges its Pushover push)"
-roar-ship "$NEWV" "$NOTES" || die "roar-ship $NEWV did not complete; the pin is on main and the beta did not ship"
+# ROAR_RELEASE_ROUTINE=cef: when GitHub shows main changed only the CEF pin files since the last release, the daemon
+# signs after a 60 min veto window (a plain push; "roar-ship stop <v>" vetoes) instead of waiting for a tap.
+step "roar-ship $NEWV (the daemon signs after its 60 min veto window, or after Kes taps its push)"
+ROAR_RELEASE_ROUTINE=cef roar-ship "$NEWV" "$NOTES" || die "roar-ship $NEWV did not complete; the pin is on main and the beta did not ship"
 say "Shipped Roar $NEWV with CEF $CEFVER (Chromium $CHROMIUM)"
