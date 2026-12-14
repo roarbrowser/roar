@@ -217,7 +217,7 @@ fi
 # Corresponding source the notices point to: the pinned uBO Lite zip, and Roar's CEF patches plus GN args.
 UBOL_VERSION="$(sed -n "s/^VERSION='\(.*\)'/\1/p" scripts/fetch-ubol.sh)"
 UBOL_ZIP="$STAGE/uBOLite_$UBOL_VERSION.chromium.zip"
-curl -sfL -o "$UBOL_ZIP" "https://github.com/uBlockOrigin/uBOL-home/releases/download/$UBOL_VERSION/uBOLite_$UBOL_VERSION.chromium.zip"
+curl -sfL --retry 6 --retry-delay 20 --retry-all-errors -o "$UBOL_ZIP" "https://github.com/uBlockOrigin/uBOL-home/releases/download/$UBOL_VERSION/uBOLite_$UBOL_VERSION.chromium.zip"
 echo "$(sed -n "s/^SHA256='\(.*\)'/\1/p" scripts/fetch-ubol.sh)  $UBOL_ZIP" | shasum -a 256 -c -
 # Same args file the notices were generated from (arm64 CEF), so the tarball matches "the args above".
 cp "$(scripts/cef-args-gn.sh third_party/cef || [[ $? == 2 ]])" "$STAGE/gn-args.txt"
@@ -232,10 +232,10 @@ if [[ -n $INTEL ]]; then
 fi
 tar -czf "$STAGE/roar-cef-patches.tar.gz" -C scripts cef-patches -C "$STAGE" "${GN_FILES[@]}"
 UBOL_SRC="$STAGE/uBOL-home-$UBOL_VERSION.tar.gz"
-curl -sfL -o "$UBOL_SRC" "https://github.com/uBlockOrigin/uBOL-home/archive/refs/tags/$UBOL_VERSION.tar.gz"
+curl -sfL --retry 6 --retry-delay 20 --retry-all-errors -o "$UBOL_SRC" "https://github.com/uBlockOrigin/uBOL-home/archive/refs/tags/$UBOL_VERSION.tar.gz"
 FFMPEG_REV="$(cat licenses/ffmpeg-revision)"
 FFMPEG_SRC="$STAGE/ffmpeg-$FFMPEG_REV.tar.gz"
-curl -sfL -o "$FFMPEG_SRC" "https://chromium.googlesource.com/chromium/third_party/ffmpeg/+archive/$FFMPEG_REV.tar.gz"
+curl -sfL --retry 6 --retry-delay 20 --retry-all-errors -o "$FFMPEG_SRC" "https://chromium.googlesource.com/chromium/third_party/ffmpeg/+archive/$FFMPEG_REV.tar.gz"
 # A truncated download would ship as the GPL/LGPL source; check the archives open.
 tar -tzf "$UBOL_SRC" >/dev/null
 tar -tzf "$FFMPEG_SRC" >/dev/null
