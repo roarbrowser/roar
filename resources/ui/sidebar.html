@@ -805,7 +805,8 @@ window.roar = {
     // The count is what's listed, as Hermes's own section counts are: hidden sessions aren't. Open Ask chats are AI rows, so
     // they count here, not in Tabs.
     // An open chat of a listed Hermit row is that row, not a second one.
-    $('cl-n').textContent = (clVis.length + state.tabs.filter((t) => askTab(t) && !clVis.some((c) => t.url === 'roar://ui/chat.html#' + c.id)).length) || '';
+    const hermitLive = hermitRowSids();
+    $('cl-n').textContent = (clVis.length + state.tabs.filter((t) => askTab(t) && !clVis.some((c) => t.url === 'roar://ui/chat.html#' + c.id) && !hermitLive.has(hermitTabSid(t))).length) || '';
     // Ask chats: one row each, like a session, its icon and name saying which model it was with.
     const chatTool = (c) => c.brand || (/^cli-/.test(c.model || '') ? c.model.slice(4).split('|')[0] : 'model');
     const chatIcon = (c) => AGENT_TOOLS[chatTool(c)] ? agentIcon(chatTool(c), 16) : '<svg class="agent-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--ink-2)" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>';
@@ -814,15 +815,19 @@ window.roar = {
     const chatTab = (c) => state.tabs.find((t) => t.url === 'roar://ui/chat.html#' + c.id);
     // A just-opened Ask tab has no chat yet: it shows here as New chat until its first message.
     // An "Ask your AI about this page" tab (askLlm) shows the same way, with the AI's name.
-    const newChats = state.tabs.filter((t) => (t.url === 'roar://ui/chat.html' || t.askLlm) && !t.ghost).map((t) =>
+    // A finished Hermit session's tab whose chat isn't saved yet (still #hermit=<session>) shows the same way, by its tab title.
+    const hermitOrphan = (t) => { const sid = hermitTabSid(t); return !!sid && !hermitLive.has(sid) && !(s.chats || []).some((c) => c.id === 'hermit-' + sid && chatTab(c)); };
+    const newChats = state.tabs.filter((t) => !t.ghost && hermitOrphan(t)).map((t) =>
+      `<div class="row pr cl${t.active ? ' active' : ''}" data-chattab="${t.id}" title="${esc(t.title || 'Hermit session')}"><button class="clmain" aria-label="${esc(t.title || 'Hermit session')}. Open"><span class="cl-ic">${chatIcon({ brand: 'opencode' })}</span><span class="label"><span class="cl-name"><b>${esc(t.title || 'Hermit session')}</b></span><small>Hermit</small></span></button><span class="cl-acts"><button data-chatclose="${t.id}" title="Close" aria-label="Close ${esc(t.title || 'Hermit session')}">${x}</button></span></div>`).join('')
+      + state.tabs.filter((t) => (t.url === 'roar://ui/chat.html' || t.askLlm) && !t.ghost).map((t) =>
       `<div class="row pr cl${t.active ? ' active' : ''}" data-chattab="${t.id}"><button class="clmain" aria-label="New chat${t.askLlm ? ' with ' + esc(t.askLlm) : ''}. Open"><span class="cl-ic">${chatIcon({})}</span><span class="label"><span class="cl-name"><b>New chat</b></span><small>${esc(t.askLlm || 'Ask')}</small></span></button><span class="cl-acts"><button data-chatclose="${t.id}" title="Close" aria-label="Close New chat">${x}</button></span></div>`).join('');
     // Only chats open in a tab are listed: closing a chat takes its row away. The 8 newest closed ones wait behind
     // "Show closed", the only way back to a past chat.
     // A Hermit row opened in Ask saves a chat with the row's id (hermit-<session>, chat.html attachHermit). That is Hermit
-    // work, often sent from the Hermit app: its live row under Hermit stands for it, and once the task is done it shows
-    // nowhere here (not under Ask, not in Show closed); a tab still open on it lists under Tabs (hermitDoneTab).
+    // work, often sent from the Hermit app: while Hermit works on it, its live row under Hermit stands for it. Once the task
+    // is done, a tab still open on it is an Ask row like any open chat; closed, it shows nowhere (not in Show closed).
     const hermitChat = (c) => /^hermit-/.test(c.id);
-    const chatsSorted = (s.chats || []).filter((c) => !hermitChat(c)).sort((a, b) => b.updated - a.updated);
+    const chatsSorted = (s.chats || []).filter((c) => !hermitChat(c) || (chatTab(c) && !hermitLive.has(c.id.slice(7)))).sort((a, b) => b.updated - a.updated);
     const chatClosed = new Set(chatsSorted.filter((c) => !chatTab(c)).slice(0, 8).map((c) => c.id));
     if (!chatClosed.size) clShowClosed = false;
     const chatList = chatsSorted.filter((c) => chatTab(c) || (clShowClosed && chatClosed.has(c.id)));
@@ -1195,13 +1200,13 @@ function iconMenu(t, e) {
 }
 // Ask tabs (model chat, or an AI site opened by Ask about this page) show under AI, not in Tabs.
 const isMacUi = /Mac/.test(navigator.platform);
-// A Hermit row opened in Ask (chat.html#hermit=<session>, then #hermit-<session>) is AI only while that row is listed,
-// i.e. while Hermit works on it. Once the task is done the row drops off and the open chat is a plain tab.
-const hermitDoneTab = (t) => {
-  const sid = /^roar:\/\/ui\/chat\.html#hermit[-=]([\w-]+)$/.exec(t.url || '')?.[1];
-  return !!sid && !(state?.claude?.items || []).some((c) => c.tool === 'hermit' && c.id === 'hermit-' + sid);
-};
-const askTab = (t) => !t.ghost && ((/^roar:\/\/ui\/chat\.html/.test(t.url || '') && !hermitDoneTab(t)) || !!t.askLlm);
+// A Hermit row opened in Ask (chat.html#hermit=<session>, then #hermit-<session>) is AI too, before and after Hermit is
+// done with it (Kes, 2026-12-14: a finished Hermit session's open chat stays under AI, never a plain "Hermit session" tab).
+const hermitTabSid = (t) => /^roar:\/\/ui\/chat\.html#hermit[-=]([\w-]+)$/.exec(t?.url || '')?.[1] || '';
+// The opencode sessions a listed Hermit row stands for: its own (hermit-<session>) or the worker its card opens (url).
+const hermitRowSids = () => new Set((state?.claude?.items || []).filter((c) => c.tool === 'hermit')
+  .flatMap((c) => [/^hermit-(?!card-)([\w-]+)$/.exec(c.id)?.[1], /#hermit=([\w-]+)$/.exec(c.url || '')?.[1]]).filter(Boolean));
+const askTab = (t) => !t.ghost && (/^roar:\/\/ui\/chat\.html/.test(t.url || '') || !!t.askLlm);
 // The active space's boards for a right-click menu (newest first), then New board and All boards.
 const boardList = () => Promise.race([ask({ cmd: 'board.list' }), new Promise((r) => setTimeout(() => r([]), 300))]).catch(() => []);
 const boardItems = (list) => `<hr><div class="head">Boards</div>

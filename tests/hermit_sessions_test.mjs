@@ -248,6 +248,21 @@ try {
   await side(`document.querySelector('[data-clid="hermit-card-t_run"] .clmain')?.click()`);
   await sleep(800);
   check((await tabUrls()).length === tabs, 'a second click goes back to that tab');
+  // While the card works, its row stands for the open chat: no second AI row, nothing under Tabs.
+  const chatTabId = () => side(`ask({ cmd: 'state' }).then((s) => (typeof s === 'string' ? JSON.parse(s) : s).tabs.find((t) => t.url === ${JSON.stringify(chatUrl)})?.id || 0)`);
+  const tid = await chatTabId();
+  const placed = () => side(`JSON.stringify({ ai: !!document.querySelector('#cl [data-chatid="hermit-${worker.id}"], #cl [data-chattab="${tid}"]'), tabs: !!document.querySelector('.row[data-id="${tid}"]:not(#cl *)') })`).then((j) => JSON.parse(j || '{}'));
+  check(!!tid && JSON.stringify(await placed()) === '{"ai":false,"tabs":false}', 'while the card works, its chat has no row of its own: ' + JSON.stringify(await placed()));
+  // Done: the card drops off and the open chat is an AI row (Kes, 2026-12-14), never a plain tab; a click goes back to it.
+  const restore = f.jobs[0].status; f.jobs[0].status = 'done';
+  check(!!(await until(async () => !(await row('hermit-card-t_run')) && (await placed()).ai, 15000)), 'once the task is done its open chat lists under AI: ' + JSON.stringify(await placed()));
+  check(!(await placed()).tabs, 'and not under Tabs');
+  tabs = (await tabUrls()).length;
+  await side(`document.querySelector('#cl [data-chatid="hermit-${worker.id}"] .clmain, #cl [data-chattab="${tid}"] .clmain')?.click()`);
+  await sleep(800);
+  check((await tabUrls()).length === tabs, 'clicking that AI row goes back to its tab, no new one');
+  f.jobs[0].status = restore;
+  await until(async () => !!(await row('hermit-card-t_run')), 15000);
   // No service set: Settings > Agents, as for Hermes.
   await side(`state.settings.hermitUrl = ''; document.querySelector('[data-clid="hermit-${parent.id}"] .clmain')?.click(); 1`);
   check(!!(await until(async () => (await tabUrls()).some((u) => u === 'roar://ui/settings.html#agents'), 8000)), 'with no service set, a click opens Settings > Agents');
