@@ -1227,9 +1227,10 @@ function moveTab(t, m, act) {
   ask({ cmd: 'tab.move', id: t.id, before, ...(m.group && { group: +m.group }) });
 }
 async function tabMenu(t, e) {
-  // uBOL can take up to 5 s to answer; past 300 ms draw the menu without the ad-block item.
+  // uBOL can take up to 5 s to answer; past 1 s draw the menu without the ad-block item. (Chromium 158
+  // lost some Target.* results, so tab.adblock answers via the controller's stall fallback in ~0.5-1 s.)
   const seq = ctxSeq;
-  const [ab, boards] = await Promise.all([Promise.race([ask({ cmd: 'tab.adblock', id: t.id }), new Promise((r) => setTimeout(r, 300))]).catch(() => null),
+  const [ab, boards] = await Promise.all([Promise.race([ask({ cmd: 'tab.adblock', id: t.id }), new Promise((r) => setTimeout(r, 1000))]).catch(() => null),
     t.ghost ? null : boardList()]);
   if (seq !== ctxSeq) return; // dismissed or another menu opened meanwhile
   const groups = state.groups || [], place = tabPlace(t);

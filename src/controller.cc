@@ -1309,13 +1309,17 @@ class PreviewShot : public CefDevToolsMessageObserver {
 class TabDevToolsQuery : public CefDevToolsMessageObserver {
  public:
   static void Run(CefRefPtr<CefBrowser> browser, const char* method,
-                  std::function<void(CefRefPtr<CefDictionaryValue>)> cb, CefRefPtr<CefDictionaryValue> params = nullptr) {
+                  std::function<void(CefRefPtr<CefDictionaryValue>)> cb, CefRefPtr<CefDictionaryValue> params = nullptr,
+                  int stall_ms = 3000) {
     CefRefPtr<TabDevToolsQuery> q = new TabDevToolsQuery(std::move(cb));
     // Rising ids above any CEF picks; set before sending, as the result can arrive first.
     static int next_id = 1 << 24;
     q->id_ = ++next_id;
     q->registration_ = browser->GetHost()->AddDevToolsMessageObserver(q);
     if (!browser->GetHost()->ExecuteDevToolsMethod(q->id_, method, params)) q->Finish(nullptr);
+    // A result can go missing (Chromium 158 dropped some Target.* results on a tab's browser), and a query
+    // with no result would hang its caller forever: answer with the empty value after stall_ms.
+    CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<TabDevToolsQuery> q) { if (q->cb_) q->Finish(nullptr); }, q), stall_ms);
   }
   void OnDevToolsMethodResult(CefRefPtr<CefBrowser> browser, int message_id, bool success,
                               const void* result, size_t result_size) override {
@@ -1346,7 +1350,7 @@ struct ContextIdQuery {
     TabDevToolsQuery::Run(browser, "Target.getTargetInfo", [cb = std::move(cb)](CefRefPtr<CefDictionaryValue> r) {
       auto info = r ? r->GetDictionary("targetInfo") : nullptr;
       cb(info ? info->GetString("browserContextId").ToString() : "");
-    });
+    }, nullptr, 300);
   }
 };
 

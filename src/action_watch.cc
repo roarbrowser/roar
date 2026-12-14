@@ -394,8 +394,11 @@ const char kUbolSite[] = R"JS(async function(what, url) {
 void UbolSite(const std::string& what, const std::string& url, const std::string& context,
               std::function<void(std::string)> cb) {
   std::vector<std::string> sessions;
+  // Chromium 158 reports no browserContextId on a target: with either side empty the context cannot
+  // narrow the worker, so fall back to every worker with a session (kUbolSite answers null on the
+  // others and Join takes the first real answer). On older CEFs the context still picks one profile's.
   for (const auto& w : g_workers)
-    if (!w.second.session.empty() && !context.empty() && w.second.context == context)
+    if (!w.second.session.empty() && (context.empty() || w.second.context.empty() || w.second.context == context))
       sessions.push_back(w.second.session);
   if (sessions.empty()) return cb("null");
   struct Join { size_t left; std::string result = "null"; std::function<void(std::string)> cb; bool fired = false; };
@@ -447,8 +450,10 @@ void UbolSite(const std::string& what, const std::string& url, const std::string
 void CallWorker(const std::string& ext, const std::string& context, const std::string& expression,
                 std::function<void(std::string)> cb) {
   std::string session;
+  // As in UbolSite: an empty browserContextId on either side (Chromium 158) cannot narrow the profile.
   for (const auto& w : g_workers)
-    if (w.second.ext == ext && !w.second.session.empty() && !context.empty() && w.second.context == context)
+    if (w.second.ext == ext && !w.second.session.empty() &&
+        (context.empty() || w.second.context.empty() || w.second.context == context))
       session = w.second.session;
   CallSession(session, expression, std::move(cb));
 }

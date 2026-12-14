@@ -14,6 +14,8 @@
 set -euo pipefail
 ROOT="${ROAR_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 cd "$ROOT"
+# build.sh and gen-notices.sh need bun; an unattended shell (Hours, cron) may not have it on PATH.
+[[ -d "$HOME/.bun/bin" ]] && export PATH="$HOME/.bun/bin:$PATH"
 FETCH="$ROOT/scripts/fetch-cef.sh"
 FFREV_F="$ROOT/licenses/ffmpeg-revision"
 NOTICES_F="$ROOT/THIRD_PARTY_NOTICES.txt"
@@ -99,14 +101,17 @@ ROAR_CEF_BUILD_APPROVED=1 roar-cef-build || die "the CEF build failed; the newes
 step "verify the build record and refresh THIRD_PARTY_NOTICES.txt"
 scripts/cef-build.sh mac-arm64 --verify-only || die "cef-build.sh mac-arm64 --verify-only failed"
 step "build the app (notices and codec gates run here)"
-scripts/build.sh || die "scripts/build.sh failed"
+# Ad-hoc: an unattended shell cannot reach the Developer ID keychain (errSecInternalComponent), and
+# the beta's signature is the release daemon's, made over this build by roar-ship.
+ROAR_SIGN_IDENTITY=- scripts/build.sh || die "scripts/build.sh failed"
 
 # ---- 4. the test suite: every runner, stop at the first failure -------------------------------
 SUITE="$LOGDIR/cef-update-suite-$(date +%Y%m%d-%H%M%S).log"
 step "test suite (every scripts/test-*.sh) -> $SUITE"
 for t in scripts/test-*.sh; do
   echo "== $t" >>"$SUITE"
-  bash "$t" >>"$SUITE" 2>&1 || die "the test suite failed at $t; see $SUITE"
+  # One hung runner must not eat the week: 20 minutes each; a timeout fails like any other failure.
+  timeout 1200 bash "$t" >>"$SUITE" 2>&1 || die "the test suite failed at $t (20 min at most per runner); see $SUITE"
 done
 
 # ---- 5. the bump on main through a PR (skipped when the bump changed nothing) -----------------
