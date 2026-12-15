@@ -953,11 +953,15 @@ Tabs not in front unload after 30 minutes and reload when you show them. Change 
     <item>
       <title>1.47.3</title>
       <pubDate>Fri, 11 Dec 2026 04:08:40 +0000</pubDate>
-      <sparkle:channel>beta</sparkle:channel>
       <sparkle:version>14703</sparkle:version>
       <sparkle:shortVersionString>1.47.3</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <description><![CDATA[Memory: a removed space now unloads its profile (it kept three processes and about 125 open files until Roar quit). Tabs an agent worked in and tabs that were in split view give back their frame and panel when they close, and the Bookmarks and Extensions menus no longer leak on every rebuild.]]></description>
+      <description><![CDATA[<h3>1.47.3</h3><p>Memory: a removed space now unloads its profile (it kept three processes and about 125 open files until Roar quit). Tabs an agent worked in and tabs that were in split view give back their frame and panel when they close, and the Bookmarks and Extensions menus no longer leak on every rebuild.</p>
+<h3>1.47.2</h3><p>Uses less graphics memory with many tabs open: background tabs now give back the memory their last picture held.</p>
+<h3>1.47.1</h3><p>Hidden tabs give back their window-sized GPU buffers: about 78 MB less GPU memory for every hidden tab on a Retina screen (1.4 GB with 21 tabs open).</p>
+<h3>1.47.0</h3><p>Agent tabs opened in the background no longer drain the GPU.<br>Finished agents now free their memory.<br>Tabs not in front unload after 30 minutes and reload when you show them. Change this in Settings &gt; Tabs &amp; Sidebar.</p>
+<h3>1.46.0</h3><p>Agents follow Settings &gt; Agents &gt; Where agents browse strictly. With you: their tabs open only in your own session. In the background: only in the separate hidden Roar, and your Roar shows agents nothing. A running agent session switches over when you change the setting.</p>
+<h3>1.45.2</h3><p>Agent connections no longer record network and console traffic of tabs they never touch, cutting each long-running agent bridge from hundreds of MB to a few dozen.</p>]]></description>
       <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.47.3/Roar-1.47.3.dmg" type="application/octet-stream" sparkle:edSignature="b1Oh0M3LLNsR04aRrKfQP9o0RSZmojMhN9dqVJoRa5VWRoAp2rPQ0VzTr1cOydKbyhwkC5icsEDORWBzC1YtCw==" length="217404206"/>
     </item>
     <item>
