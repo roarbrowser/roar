@@ -102,7 +102,7 @@ try {
   check(await ev(`state.tabs.find((t) => t.title === 'M1').name === 'Manual' && !state.tabs.find((t) => t.title === 'P1').name && !state.tabs.find((t) => t.title === 'Off1').name`), 'auto naming leaves those names alone');
   await ev(`ask({ cmd: 'tab.activate', id: ${id('N1')} })`); await sleep(300);
   await ev(`ask({ cmd: 'open', text: 'data:text/html,<title>N1b</title>', newTab: false })`); await sleep(3500);
-  check((await ev('autoCalls.length')) === 1 && (await ev(`state.tabs.find((t) => t.title === 'N1b').name.startsWith('Auto ')`)), 'an auto-named tab keeps its name across navigation and is not named again');
+  check((await ev('autoCalls.length')) === 2 && (await ev(`autoCalls[1].includes('tab:' + ${id('N1b')} + ':')`)) && (await ev(`state.tabs.find((t) => t.title === 'N1b').name === 'Auto tab:' + ${id('N1b')}`)), 'an auto-named tab is named again when it goes to another page');
   // Rename with AI in a pinned group, a split pair and ghost tabs.
   const hoverShows = async (sel) => {
     const r = await ev(`(() => { const b = document.querySelector('${sel}').getBoundingClientRect(); return [b.left + 30, b.top + b.height / 2]; })()`);
@@ -114,7 +114,7 @@ try {
   check(await ev(`document.querySelectorAll('#split-tabs .split-pair .row .ai-rn').length === 2`), 'each half of a split pair has its Rename with AI button');
   check(await hoverShows('#split-group .group-head'), 'the Split header has a Rename with AI button');
   await ev(`aiRename('split:' + state.activeSpace, null, true)`); await sleep(500);
-  check(await ev(`autoCalls.length === 2 && ['N2', 'N3'].every((n) => autoCalls[1].includes('tab:' + state.tabs.find((t) => t.title === n).id + ':'))`), 'renaming the Split section asks for both halves in one request');
+  check(await ev(`autoCalls.length === 3 && ['N2', 'N3'].every((n) => autoCalls[2].includes('tab:' + state.tabs.find((t) => t.title === n).id + ':'))`), 'renaming the Split section asks for both halves in one request');
   // Ghost tabs: Rename with AI asks first, showing the model and exactly what goes.
   const ghost = async (n) => {
     await ev(`ask({ cmd: 'run', id: 'newGhostTab' })`); await sleep(500);
@@ -127,22 +127,22 @@ try {
   const keysIn = (n) => ev(`[...autoCalls[${n}].matchAll(/^tab:\\d+:/gm)].length`);
   const nameOf = (g) => ev(`state.tabs.find((t) => t.id === ${g}).name`);
   const g1 = await ghost('G1'), g2 = await ghost('G2');
-  check(!!g1 && !!g2 && !(await dlg()) && (await calls()) === 2 && !(await nameOf(g1)) && !(await nameOf(g2)), 'ghost tabs opened with auto naming on: no request, no name');
+  check(!!g1 && !!g2 && !(await dlg()) && (await calls()) === 3 && !(await nameOf(g1)) && !(await nameOf(g2)), 'ghost tabs opened with auto naming on: no request, no name');
   check(await ev(`!!document.querySelector('#ghost-tabs .row .ai-rn')`) && (await hoverShows('#ghost-group .group-head')), 'ghost tabs and the Ghost header have Rename with AI buttons');
   await ev(`void aiRename('tab:${g1}', null)`); await sleep(800);
   let d = await dlg();
-  check(!!d && d.to === 'To Stub · m:' && d.items.length === 1 && d.items[0].startsWith('G1data:text/html') && (await calls()) === 2, 'renaming a ghost tab by hand asks first, listing the model and its exact title and URL; nothing sent yet');
+  check(!!d && d.to === 'To Stub · m:' && d.items.length === 1 && d.items[0].startsWith('G1data:text/html') && (await calls()) === 3, 'renaming a ghost tab by hand asks first, listing the model and its exact title and URL; nothing sent yet');
   await answer('cancel');
-  check((await calls()) === 2 && !(await nameOf(g1)), 'Cancel sends nothing and leaves the ghost tab unnamed');
+  check((await calls()) === 3 && !(await nameOf(g1)), 'Cancel sends nothing and leaves the ghost tab unnamed');
   await ev(`void aiRename('ghost:' + state.activeSpace, null, true)`); await sleep(800);
   d = await dlg();
   check(!!d && d.items.length === 2, 'renaming the Ghost section lists every ghost tab');
   await answer('send');
-  check((await calls()) === 3 && (await keysIn(2)) === 2 && (await ev(`[${g1}, ${g2}].every((g) => autoCalls[2].includes('tab:' + g + ':'))`)) && (await nameOf(g2)) === `Auto tab:${g2}`, 'Send asks for exactly the listed ghost tabs, in one request, and names them');
+  check((await calls()) === 4 && (await keysIn(3)) === 2 && (await ev(`[${g1}, ${g2}].every((g) => autoCalls[3].includes('tab:' + g + ':'))`)) && (await nameOf(g2)) === `Auto tab:${g2}`, 'Send asks for exactly the listed ghost tabs, in one request, and names them');
   await ev(`void aiRename('tab:${g1}', null)`); await sleep(800);
   check(!!(await dlg()), 'a ghost rename asks again every time');
   await answer('cancel');
-  check((await calls()) === 3, 'and Cancel still sends nothing');
+  check((await calls()) === 4, 'and Cancel still sends nothing');
   // The agents' bridge (hint.html), connected the way roar-mcp does it.
   const launch = readFileSync(join(data, 'cdp-token'), 'utf8').trim();
   check((await ev(`ask({ cmd: 'agent.hello', owner: 'test', launch: '${launch}' }).then((token) => ask({ cmd: 'agent.rename', kind: 'tab', id: ${g1}, name: 'From agent', owner: 'test', token })).then(() => 'renamed', (e) => e.message)`, 'hint.html')) === 'No such tab', 'the agents bridge cannot rename a ghost tab');
