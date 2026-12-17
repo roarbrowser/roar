@@ -294,17 +294,28 @@ async function onScriptMessage(p, m) {
     case 'download': {
       const it = await item();
       const name = String(m.d.name || '').replace(/^[/\\]+|\.\.(?=[/\\])/g, '');
+      // A service worker has no WebContents for CEF's download delegate to attach to,
+      // so its download items die before OnBeforeDownload (USER_CANCELED). Run it in
+      // the tab that asked: an anchor download there reaches the controller like any
+      // other, and the tab's own origin keeps the requested file name when the
+      // response names one.
+      const viaTab = () => {
+        reply({ rid: m.rid, ev: 'load' });
+        const code = `(() => { const a = document.createElement('a'); a.href = ${JSON.stringify(m.d.url)}; a.download = ${JSON.stringify(name)}; document.documentElement.appendChild(a); a.click(); a.remove(); })()`;
+        chrome.userScripts.execute({ target: { tabId: p.tab, frameIds: [0] }, world: 'MAIN', injectImmediately: true, js: [{ code }] })
+          .catch((e2) => reply({ rid: m.rid, ev: 'error', err: `${it?.meta.name}: ${e2.message}` }));
+      };
       try {
         const id = await chrome.downloads.download({ url: m.d.url, ...(name ? { filename: name } : {}), saveAs: !!m.d.saveAs });
         const watch = (d) => {
           if (d.id !== id || !d.state) return;
           if (d.state.current === 'complete') reply({ rid: m.rid, ev: 'load' });
-          else if (d.state.current === 'interrupted') reply({ rid: m.rid, ev: 'error', err: d.error?.current || 'interrupted' });
+          else if (d.state.current === 'interrupted') viaTab();
           else return;
           chrome.downloads.onChanged.removeListener(watch);
         };
         chrome.downloads.onChanged.addListener(watch);
-      } catch (e) { reply({ rid: m.rid, ev: 'error', err: `${it?.meta.name}: ${e.message}` }); }
+      } catch (e) { viaTab(); }
       return;
     }
     case 'notify': {

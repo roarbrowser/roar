@@ -97,6 +97,9 @@ const api = createServer((req, res) => {
     return res.end();
   }
   res.setHeader('content-type', 'application/json');
+  // The file name for GM_download's anchor fallback: a cross-origin anchor keeps only
+  // the name the response offers, so /dl names its own body.
+  if (req.url === '/dl') res.setHeader('content-disposition', 'attachment; filename="maindl.bin"');
   res.end(host === 'hop.localhost' ? '{"hop":1}' : '{"pong":1}');
 });
 const apiPort = +process.env.TWEAKS_HTTP_PORT + 1 || await free();
@@ -921,7 +924,8 @@ RUN['main'] = async () => {
       if (Date.now() - t0 > 12000) return ok(null); setTimeout(walk, 1000);
     }; walk();
   });
-  check(!!landed && statSync(landed).size > 0, `the downloaded file is on disk (${landed})`);
+  const dls = await sidebar('ask({cmd: "downloads.list"})');
+  check(!!landed && statSync(landed).size > 0, `the downloaded file is on disk (${landed}); downloads ${JSON.stringify(dls)}`);
 };
 RUN['hostb'] = async () => {
   // hostB flow: the hosted page reports its real hostname and port through the tab title.
