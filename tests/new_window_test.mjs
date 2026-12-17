@@ -8,6 +8,7 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cdpAuth } from './cdp_auth.mjs';
+import { instances } from './lib/cdp-probe.mjs';
 
 const bin = process.argv[2];
 const data = realpathSync(mkdtempSync(join(tmpdir(), 'roar-newwin-')));
@@ -24,6 +25,9 @@ const web = createServer((req, res) => {
 await new Promise((r) => web.once('listening', r));
 const site = `http://127.0.0.1:${web.address().port}`;
 
+// A suite runner cut off by its cap leaves its scratch Roar listening, and "one Roar
+// process" counts every process of this binary: stale scratch instances go first.
+for (const i of instances()) if (i.scratch) { try { process.kill(i.pid, 'SIGKILL'); } catch {} }
 const roar = spawn(bin, ['--headless=new', '--noerrdialogs'], { env: { ...process.env, ROAR_UI_CDP: '1', ROAR_CDP_PORT: port, ROAR_DATA_DIR: data }, stdio: 'ignore' });
 const cleanup = () => { try { roar.kill('SIGKILL'); } catch {} web.close(); rmSync(data, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); };
 const list = async () => (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
