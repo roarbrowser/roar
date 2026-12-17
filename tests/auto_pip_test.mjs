@@ -180,10 +180,13 @@ try {
   {
     await play();
     await ask({ cmd: 'run', id: 'pip' });
-    await sleep(800);
-    const manual = await inPip(audible);
+    // The manual window opens asynchronously: poll for it instead of one fixed wait, and give Roar's
+    // "already" line a longer leash too. Under the weekly suite's load (a build just finished, the
+    // machine busy) both can pass the old 800 ms and 3 s windows; the 2026-12-17 run caught it.
+    let manual = false;
+    for (let i = 0; i < 16 && !manual; i++) { manual = await inPip(audible); if (!manual) await sleep(250); }
     await show('/other');
-    const away = await nextAuto();
+    const away = await nextAuto(8000);
     await show('/audible');
     const back = await quiet(2000);
     check(manual && away === 'already' && back.length === 0 && await inPip(audible),
