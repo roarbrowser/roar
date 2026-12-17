@@ -43,10 +43,13 @@ const evalIn = async (match, expr) => {
   ws.close();
   return r.result?.result?.value;
 };
-// The offer is a fixed div otp-fill.js appends to <html> under the focused field.
-const offered = async () => {
+// The offer is a fixed div otp-fill.js appends to <html> under the focused field. The first one waits on
+// the controller's Gmail fetch chain (two feed reads, then a re-ask), which can pass 3 s on a loaded
+// machine (the weekly suite runs right after a build), so the first check gets a generous budget; the
+// "no offer" check keeps the short one because it only has to see the div stay away.
+const offered = async (tries = 12) => {
   await evalIn(base, `document.getElementById('o').focus(); document.getElementById('c').focus(); 1`);
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < tries; i++) {
     await sleep(250);
     if (await evalIn(base, `[...document.documentElement.children].some((e) => e.tagName === 'DIV' && e.style.position === 'fixed')`)) return true;
   }
@@ -58,7 +61,7 @@ try {
   await evalIn('sidebar.html', `ask({cmd:'run', id:'open:${base}/page'})`);
   for (let i = 0; i < 40 && !(await list()).some((x) => x.url.startsWith(base)); i++) await sleep(250);
   await sleep(1500);
-  check(await offered(), 'code field gets the Gmail code offer');
+  check(await offered(40), 'code field gets the Gmail code offer');
   age = 3600;
   await evalIn(base, `location.reload(); 1`);
   await sleep(2000);
