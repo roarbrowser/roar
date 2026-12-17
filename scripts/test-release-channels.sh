@@ -24,12 +24,34 @@ XML
 # --- appcast.py on the real feed ---
 feed="$t/appcast.xml"; cp "$root/appcast.xml" "$feed"
 top="$($A stable "$feed")"
-check "stable: the real feed's newest item ($top)" '[[ $top == "$(sed -n "s/.*<sparkle:shortVersionString>\(.*\)<.*/\1/p" "$root/appcast.xml" | tail -1) "* ]]'
-check "betas: none in the real feed" '[[ -z "$($A betas "$feed")" ]]'
+# The real feed carries beta items too (release.sh appends them); the historical shape the add, notes
+# and promote half below wants is a stable-only feed. One python pass reads both expectations out of
+# the real feed and writes the stripped copy.
 item 99.0.0 990000 48 "- First fix
 - Second <fix> & more" >"$t/i1"; item 99.0.1 990001 30 "Notes with ]]]]><![CDATA[> inside" >"$t/i2"; item 99.0.2 990002 2 "Newest" >"$t/i3"
+python3 - "$root/appcast.xml" "$t/stable.xml" "$t/laststable" "$t/betaw" <<'PY'
+import re, sys
+t = open(sys.argv[1]).read()
+its = [m.group(0) for m in re.finditer(r"[ \t]*<item>.*?</item>[ \t]*\n?", t, re.S)]
+title = lambda i: re.search(r"<title>(.*?)</title>", i).group(1)
+build = lambda i: re.search(r"<sparkle:version>(.*?)</sparkle:version>", i).group(1)
+stable = [i for i in its if "<sparkle:channel>" not in i]
+betas = [i for i in its if "<sparkle:channel>" in i]
+out, last = [], 0
+for m in re.finditer(r"[ \t]*<item>.*?</item>[ \t]*\n?", t, re.S):
+    if "<sparkle:channel>" in m.group(0):
+        out.append(t[last:m.start()]); last = m.end()
+out.append(t[last:])
+open(sys.argv[2], "w").write("".join(out))
+open(sys.argv[3], "w").write(f"{title(stable[-1])} {build(stable[-1])}\n")
+open(sys.argv[4], "w").write(" ".join(title(i) for i in reversed(betas)) + "\n")
+PY
+laststable="$(cat "$t/laststable")"; betaw="$(cat "$t/betaw")"
+check "stable: the real feed's newest stable item ($top)" '[[ $top == "$laststable" ]]'
+check "betas: the real feed's beta items, newest first" '[[ "$($A betas "$feed" | cut -d" " -f1 | tr "\n" " ")" == "$betaw " ]]'
+feed="$t/stable.xml"; cp "$feed" "$t/before.xml"
 for i in 1 2 3; do $A add "$feed" "$t/i$i"; done
-check "add: items appended before </channel>, nothing else changed" '! diff "$root/appcast.xml" "$feed" | grep -q "^<" && [[ "$(tail -2 "$feed" | tr -d " \n")" == "</channel></rss>" ]]'
+check "add: items appended before </channel>, nothing else changed" '! diff "$t/before.xml" "$feed" | grep -q "^<" && [[ "$(tail -2 "$feed" | tr -d " \n")" == "</channel></rss>" ]]'
 check "add: refuses a version already there" '! $A add "$feed" "$t/i2" 2>/dev/null'
 check "add: still parses as XML" 'python3 -c "import xml.dom.minidom,sys; xml.dom.minidom.parse(sys.argv[1])" "$feed"'
 b="$($A betas "$feed" | cut -d" " -f1 | tr "\n" " ")"
