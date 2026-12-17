@@ -42,7 +42,9 @@ await new Promise((r) => web.once('listening', r));
 const site = `http://127.0.0.1:${web.address().port}/`;
 const port = await new Promise((ok) => { const s = createServer().listen(0, '127.0.0.1', () => { const p = String(s.address().port); s.close(() => ok(p)); }); });
 
-const env = { ROAR_CDP_PORT: port, ROAR_DATA_DIR: data };
+// ROAR_UI_CDP=1: the scratch Roar opens its UI pages, so /json/list has a visible page
+// target to navigate and play in; a hidden window's media never starts loading.
+const env = { ROAR_CDP_PORT: port, ROAR_DATA_DIR: data, ROAR_UI_CDP: '1' };
 const bundle = bin.replace(/\/Contents\/MacOS\/[^/]+$/, '');
 const roar = process.env.HEADLESS
   ? spawn(bin, ['--headless=new', '--noerrdialogs'], { env: { ...process.env, ...env }, stdio: 'ignore' })
@@ -64,18 +66,30 @@ try {
   let ver; for (let i = 0; i < 60 && !ver; i++) { try { ver = await json('/json/version'); } catch { await sleep(500); } }
   if (!ver) throw new Error('Roar did not start');
   browser = await connect(ver.webSocketDebuggerUrl);
-  await browser('Target.createTarget', { url: site });
-  let page; for (let i = 0; i < 40 && !page; i++) { page = (await json('/json/list')).find((t) => t.url === site); if (!page) await sleep(250); }
-  const p = await connect(page.webSocketDebuggerUrl); await sleep(1000);
+  // A CDP-created tab opens in a hidden window whose media never starts loading; the
+  // app's own page stays visible, so navigate that one instead and play there.
+  let page;
+  for (let i = 0; i < 40 && !page; i++) {
+    const list = await json('/json/list');
+    page = list.find((t) => t.type === 'page' && !t.url.startsWith('roar://')) || list.find((t) => t.type === 'page');
+    if (!page) await sleep(250);
+  }
+  const p = await connect(page.webSocketDebuggerUrl);
+  await p('Page.bringToFront').catch(() => {});  // A background app's window is occluded, and an occluded page's media stalls.
+  await p('Page.navigate', { url: site });
+  await sleep(1000);
   const ev = async (e) => (await p('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true })).result?.result?.value;
   const play = (f) => ev(`new Promise((done) => { const v = document.createElement('video'); v.muted = true; v.src = ${JSON.stringify(site + f)}; document.body.append(v);
-    const fin = () => { done({ t: +v.currentTime.toFixed(2), w: v.videoWidth, frames: v.getVideoPlaybackQuality().totalVideoFrames, err: v.error ? v.error.message || String(v.error.code) : '' }); v.remove(); };
-    v.onerror = fin; v.onended = fin; v.play().catch(() => {}); setTimeout(fin, 6000); })`);
+    const fin = () => { done({ t: +v.currentTime.toFixed(2), w: v.videoWidth, frames: v.getVideoPlaybackQuality().totalVideoFrames, err: v.error ? v.error.message || String(v.error.code) : '', rej: r.rej, paused: r.paused, ready: r.ready, net: r.net }); v.remove(); };
+    const r = { rej: '', paused: true, ready: 0, net: 0 };
+    v.onerror = fin; v.onended = fin;
+    v.play().then(() => { r.rej = 'ok'; }, (e) => { r.rej = String((e && e.message) || e); });
+    setTimeout(() => { r.paused = v.paused; r.ready = v.readyState; r.net = v.networkState; fin(); }, 6000); })`);
   console.log(`${ver.Browser}${process.env.HEADLESS ? ' (headless: no GPU, H.264 is expected to fail)' : ''}`);
   for (const f of Object.keys(samples)) {
     if (!existsSync(join(media, f))) continue;
     const r = await play(f), plays = !r.err && r.t > 1 && (f.endsWith('.m4a') || (r.w > 0 && r.frames > 10));
-    const desc = `${f}: t=${r.t}s ${r.w}px frames=${r.frames} ${r.err}`.trim();
+    const desc = `${f}: t=${r.t}s ${r.w}px frames=${r.frames} ${r.err} rej=${r.rej} paused=${r.paused} ready=${r.ready} net=${r.net}`.trim();
     check(f.startsWith('hevc') ? !plays : plays, f.startsWith('hevc') ? `${desc} (HEVC stays off)` : desc);
   }
   for (const c of ['avc1.42E01E', 'avc1.4D401E', 'avc1.640028']) {
