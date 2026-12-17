@@ -1065,8 +1065,27 @@ RUN['ghost-menu'] = async () => {
   check(g && (await tabs()).find((x) => x.id === g.id)?.title === 'plain', `it is off in a ghost tab by default (${g?.title})`);
   await sidebar(`ask({cmd:'tab.activate',id:${g?.id}})`);
   check(await until(() => sidebar(`!document.getElementById('site').hidden || ''`), 5000) === true, 'a ghost tab has the address bar\'s site menu');
-  const gtw = await until(async () => { const r = await sidebar(`ask({cmd:'tab.tweaks',id:${g?.id}})`); return r?.items?.some((i) => i.id === gmId) ? r : null; }, 15000);
-  const row = gtw?.items?.find((i) => i.id === gmId);
+   // Wake the session's copy: its manager is an extension page in the ghost context, and until
+   // it runs there the space's worker answers the tab's tweaks queries.
+   const wake = async () => { await sidebar(`ask({cmd:'tab.tweaks',id:${g?.id},what:'manage'})`); await sleep(800); await sidebar(`ask({cmd:'tab.activate',id:${g?.id}})`); };
+   await wake();
+   // The ghost copy settles after its seed: its list can first show the space's script still
+   // switched on, or answer from the space's worker while the session's copy has not taken
+   // over. Poll for the off state, and reopen the session once before failing.
+   let gtw, row;
+   const offList = () => until(async () => { const r = await sidebar(`ask({cmd:'tab.tweaks',id:${g?.id}})`); return r?.items?.some((i) => i.id === gmId && i.enabled === false) && r?.enabled === true ? r : null; }, 20000);
+   for (let attempt = 0; attempt < 2; attempt++) {
+     gtw = await offList();
+     if (gtw) break;
+     if (attempt) break;
+     await closeGhosts();
+     await ghostOpen(`${GMSITE}/g`);
+     g = await ghostTab((x) => x.url === `${GMSITE}/g`);
+     await sleep(1500);
+     await sidebar(`ask({cmd:'tab.activate',id:${g?.id}})`);
+     await wake();
+   }
+   row = gtw?.items?.find((i) => i.id === gmId);
   check(row?.enabled === false && gtw?.enabled === true, `the ghost tab's Site tweaks list the space's script, off (${JSON.stringify(gtw?.items)})`);
   const menu = await until(async () => { const t = await sidebar(`(async () => { await siteMenu(); await new Promise((r) => setTimeout(r, 400)); return document.getElementById('ctx').innerText; })()`); return /Ghost menu fixture/.test(t || '') ? t : ''; }, 15000);
   check(!!menu && /this ghost session/.test(menu) && /Manage site tweaks/.test(menu) && !/New script for this site/.test(menu) && !/Allow pop-ups/.test(menu),

@@ -451,10 +451,17 @@ void CallWorker(const std::string& ext, const std::string& context, const std::s
                 std::function<void(std::string)> cb) {
   std::string session;
   // As in UbolSite: an empty browserContextId on either side (Chromium 158) cannot narrow the profile.
-  for (const auto& w : g_workers)
-    if (w.second.ext == ext && !w.second.session.empty() &&
-        (context.empty() || w.second.context.empty() || w.second.context == context))
-      session = w.second.session;
+  // A context asked for by name goes to a worker of that context first: the space's worker, which
+  // reports no context, would otherwise answer a ghost tab's query whenever its session id sorts last.
+  if (!context.empty())
+    for (const auto& w : g_workers)
+      if (w.second.ext == ext && !w.second.session.empty() && w.second.context == context)
+        session = w.second.session;
+  if (session.empty())
+    for (const auto& w : g_workers)
+      if (w.second.ext == ext && !w.second.session.empty() &&
+          (context.empty() || w.second.context.empty() || w.second.context == context))
+        session = w.second.session;
   CallSession(session, expression, std::move(cb));
 }
 
