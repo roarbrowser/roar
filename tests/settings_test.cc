@@ -12,7 +12,7 @@ int main() {
       "claudeSidebar", "autoDismissDone", "claudeAlertDone", "claudeAlertNeeds", "claudeAlertSystem", "agentFiles",
       "claudeHooksOffered", "agentHooksHad", "cdpOpen", "cdpWinOff", "tweaksShared", "chatOrder", "chatHidden", "agentHeadless", "searchMigrated", "askLlms", "agentTool", "agentPins", "agentSection", "hermitUrl",
       "cleanSafeLinks", "cleanMcas", "cleanTracking", "cleanParams", "agentFilesRow", "sidebarCounts", "agentHooksIgnore", "agentHooksSnooze", "agentColors", "agentHidden", "agentThinking", "agentTerminal", "chatProviders", "chatModel", "chatDefaultsSeen", "chatSearch", "afterUpdates", "agentRingSeen", "agentOrder", "agentNames", "hiddenCounts", "dictation", "dictationKey", "footerTour", "agentsHadRing", "outlookIcon", "outlookMail", "dockBadge", "artifactGroup", "notifications", "messagesCodes", "mailCodes", "spaceRules", "autoNameDownloads", "autoNameTabs",
-      "agentPage15", "agentNeeds45", "badgeShown", "hermesUrl", "hermesSpace", "keyPassthrough", "installPing", "pingVersion"};
+      "agentPage15", "agentNeeds45", "badgeShown", "hermesUrl", "hermesSpace", "keyPassthrough", "installPing", "pingVersion", "betaUpdates"};
   std::set<std::string> got;
   int failures = 0;
   for (const auto& f : roar::SettingFields())
