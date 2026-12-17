@@ -19,7 +19,10 @@ cdpAuth(data);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++; };
-const until = async (fn, ms = 15000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(200)) { const v = await fn(); if (v) return v; } return null; };
+// 30 s, not 15: the weekly suite runs these checks on a loaded machine (a build just finished) and
+// the fallback-note probe cycle can pass 15 s there (2026-12-17). Passing runs are unaffected: until
+// returns the moment the predicate answers.
+const until = async (fn, ms = 30000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(200)) { const v = await fn(); if (v) return v; } return null; };
 
 const PW = 'test-' + Math.random().toString(36).slice(2);
 const f = await fakeHermitd({ password: PW }).listen();
@@ -64,9 +67,16 @@ async function shot(name, selector) {
 
 try {
   await keySet('');  // No password left from an earlier run.
-  // As 1.31 left it: Hermit in the agent order, and a Hermes default whose server is gone.
-  await set({ onboarded: true, hermitUrl: '', agentOrder: JSON.stringify(['hermes', 'claude', 'codex', 'gemini', 'qwen', 'copilot', 'opencode', 'hermit']),
-    chatProviders: JSON.stringify([{ id: 'hermes', name: 'Hermes', url: `http://127.0.0.1:${dead}/v1`, key: true, optional: true }]), chatModel: 'hermes|hermes-agent' });
+  // As 1.31 left it: Hermit in the agent order, and a Hermes default whose server is gone. The sidebar's
+  // ask bridge can drop the first settings.set (the same drop the gmail codes test hit on 2026-12-17),
+  // which would leave no Hermes in the list at all: send it until the state says it landed.
+  const seed = { onboarded: true, hermitUrl: '', agentOrder: JSON.stringify(['hermes', 'claude', 'codex', 'gemini', 'qwen', 'copilot', 'opencode', 'hermit']),
+    chatProviders: JSON.stringify([{ id: 'hermes', name: 'Hermes', url: `http://127.0.0.1:${dead}/v1`, key: true, optional: true }]), chatModel: 'hermes|hermes-agent' };
+  for (let i = 0; i < 40; i++) {
+    await set(seed);
+    if ((await settings()).chatModel === seed.chatModel) break;
+    await sleep(250);
+  }
   await side(`ask({ cmd: 'open', text: 'roar://ui/settings.html#agents', newTab: true }).then(() => 1)`);
   await until(async () => (await list()).some((x) => x.url.includes('settings.html')));
   await until(() => inSet(`!!document.querySelector('#agent-setup details[data-agent="opencode"] #hermit-sub')`));
@@ -113,8 +123,9 @@ try {
   const hit = f.log.slice(before).find((l) => /^\/oc\/api\/session/.test(l.url || ''));
   check(!!hit && hit.auth === 'Basic ' + Buffer.from('hermit:' + PW).toString('base64'), 'the row goes to the service\'s /oc as hermit with its password');
   check(!!(await until(() => inSet(`[...document.getElementById('chat-default').options].some((o) => o.value === '@hermit|default')`))), 'Hermit can be picked as the default chat model');
-  check(/Hermes isn't answering, so Hermit answers for now\./.test(await until(() => inSet(`/Hermit answers/.test(document.getElementById('chat-default-note').textContent) && document.getElementById('chat-default-note').textContent`)) || ''),
-    'a Hermes default that stopped answering falls back to Hermit, and says so');
+  const note = await until(() => inSet(`/Hermit answers/.test(document.getElementById('chat-default-note').textContent) && document.getElementById('chat-default-note').textContent`));
+  check(/Hermes isn't answering, so Hermit answers for now\./.test(note || ''),
+    `a Hermes default that stopped answering falls back to Hermit, and says so (note: ${await inSet(`document.getElementById('chat-default-note').textContent`)}) (found: ${await inSet(`JSON.stringify({ cm: (last && last.settings && last.settings.chatModel) || '', f: chatFound.map((p) => p.id + '|' + p.models.length + '|' + (p.state || '')) })`)})`);
   check((await side(`(async () => { const r = await ask({ cmd: 'state' }), s = typeof r === 'string' ? JSON.parse(r) : r; const all = await chatCore.detectProviders(chatCore.chatList(s.settings, { hermitKey: s.claude.hermitKey }), ask); return chatCore.defaultModel(all, s.settings.chatModel); })()`)) === '@hermit|default',
     'the sidebar falls back the same way');
   await ocServer();
