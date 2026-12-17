@@ -39,7 +39,10 @@ const ev = async (page, expression) => {
   return r?.result?.value;
 };
 const side = (e) => ev('sidebar.html', e), set = (e) => ev('settings.html', e);
-const until = async (f, ms = 8000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(200)) { const v = await f(); if (v) return v; } return f(); };
+// 20 s, not 8: the weekly suite runs this on a loaded machine (a build just finished) and the model
+// probe cycle can pass 8 s there (2026-12-17). Passing runs are unaffected: until returns the moment
+// the predicate answers.
+const until = async (f, ms = 20000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(200)) { const v = await f(); if (v) return v; } return f(); };
 const on = () => set(`[...document.querySelectorAll('#chat-on [data-item]')].map((x) => x.dataset.item)`);
 const settings = () => side(`ask({ cmd: 'state' }).then((x) => (typeof x === 'string' ? JSON.parse(x) : x).settings)`);
 const mine = (l) => l.filter((x) => !x.startsWith('cli-'));
@@ -105,9 +108,11 @@ try {
   check(JSON.parse(s.chatOrder).join() === want.join(), 'the order is saved');
   await side(`void ask({ cmd: 'open', text: 'roar://ui/chat.html', newTab: true })`);
   await until(async () => (await list()).some((x) => x.url.includes('chat.html')));
-  const groups = await until(async () => { const g = await ev('chat.html', `[...document.querySelectorAll('#model optgroup')].map((x) => x.label)`); return g?.length >= 3 && g; });
-  const names = { one: 'One', two: 'Two', ollama: 'Ollama' }, order = mine(want).filter((x) => names[x]).map((x) => names[x]);
-  check(groups && order.join() === groups.filter((g) => order.includes(g)).join(), `Ask lists models in that order (${groups})`);
+  // A provider with one model is a flat option since f373cd7 ("no one-item model menu"), so the order
+  // reads off the options' own values (providerId|model): that holds for optgroups and flat options alike.
+  const gotIds = await until(async () => { const v = await ev('chat.html', `[...document.querySelectorAll('#model option')].map((o) => o.value.split('|')[0]).filter((id) => ['one', 'two', 'ollama'].includes(id))`); return v?.length >= 3 && v; });
+  const wantIds = want.filter((x) => ['one', 'two', 'ollama'].includes(x));
+  check(gotIds && gotIds.join() === wantIds.join(), `Ask lists models in that order (${gotIds})`);
 
   // Turn off a built-in: its card keeps a way back.
   await set(`document.querySelector('[data-vendor="openai"] [data-p="openai"] [data-remove]').click()`);
