@@ -984,5 +984,15 @@ Tabs not in front unload after 30 minutes and reload when you show them. Change 
       <description><![CDATA[Finished Hermit sessions stay under AI instead of dropping into Tabs; clicking one goes back to its tab.]]></description>
       <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.48.1/Roar-1.48.1.dmg" type="application/octet-stream" sparkle:edSignature="DhTkOkSkU/DEJ9ernBWG/RUMMDYMX0vb9j/sRusBImfmaioRoc4dVGvCPY933YQ4u8BqvioUZIge6ABThzbVBQ==" length="217407326"/>
     </item>
+    <item>
+      <title>1.48.2</title>
+      <pubDate>Thu, 17 Dec 2026 20:51:57 +0000</pubDate>
+      <sparkle:channel>beta</sparkle:channel>
+      <sparkle:version>14802</sparkle:version>
+      <sparkle:shortVersionString>1.48.2</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Chromium security update: Chromium 158.0.8127.108 (CEF 158.0.7), replacing 158.0.8127.89]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.48.2/Roar-1.48.2.dmg" type="application/octet-stream" sparkle:edSignature="dodQG8zFFdlx5iooCarQPn5qD0/oFgQ0YvPROCQD0nhXlz8/m8scF736IEMC1p8qAK2zjRTlKyIciRr67FPUBw==" length="217408225"/>
+    </item>
   </channel>
 </rss>
