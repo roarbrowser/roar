@@ -8163,7 +8163,10 @@ void Controller::OnLoading(CefRefPtr<CefBrowser> browser, bool loading, bool can
     return;
   }
   Tab* tab = FindTabByBrowser(browser);
-  if (!tab) return;
+  if (!tab) {
+    if (getenv("ROAR_VIEW_TEST")) fprintf(stderr, "otp: load event with no tab (ui=%d popup=%d)\n", IsUiBrowser(browser), browser->IsPopup()), fflush(stderr);
+    return;
+  }
   tab->loading = loading;
   tab->can_back = can_back;
   tab->can_forward = can_forward;
@@ -8186,6 +8189,10 @@ void Controller::OnLoading(CefRefPtr<CefBrowser> browser, bool loading, bool can
       nonce = platform::RandomToken();
       g_otp_gmail.erase(browser->GetIdentifier());
       ExecuteScript(tab->id, platform::ReadResource("ui/otp-fill.js") + "\n;window.__roarOtp(" + JsString(nonce) + ");");
+      if (getenv("ROAR_VIEW_TEST")) fprintf(stderr, "otp: injected at load end\n"), fflush(stderr);
+    } else if (getenv("ROAR_VIEW_TEST") && StartsWith(tab->url, "http")) {
+      fprintf(stderr, "otp: skipped at load end (codes=%d/%d url=%s)\n", State::Get().settings.messages_codes,
+              State::Get().settings.mail_codes, tab->url.c_str()), fflush(stderr);
     }
     if (!tab->ghost) {
       State::Get().RecordVisit(tab->space, tab->url, tab->title);
