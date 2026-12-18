@@ -481,7 +481,7 @@ function startHermes(dir, prompt, base) {
   if (WIN) { spawn('cmd.exe', ['/d', '/c', 'start', '/min', '', `${u}/chat`], { detached: true, stdio: 'ignore' }).unref(); return 'terminal'; }
   const cmd = hermesPaneCommand(bin, prompt, u, process.env.SHELL || '/bin/bash');
   if (TMUX) {
-    const pane = run1(TMUX, ['new-session', '-d', '-P', '-F', '#{pane_id} #{socket_path}', '-s', `hermes-${now % 100000}`, '-c', dir, cmd]).trim().split(' ');
+    const pane = run1(TMUX, ['new-session', '-d', '-P', '-F', '#{pane_id} #{socket_path}', '-s', `roar-agent-${now % 100000}`, '-c', dir, cmd]).trim().split(' ');
     stub.term.tmux = { pane: pane[0], socket: pane[1] };
   } else {
     osa(`tell application "Terminal" to do script ${JSON.stringify(`cd ${sq(dir)} && ${cmd}`)}`);
