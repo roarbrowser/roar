@@ -4,10 +4,9 @@
 <meta charset="utf-8">
 <meta name="saashub-verification" content="z8j0jzoxxc7d" />
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- GitHub Pages sends no response headers, so the policy lives in the page. A meta CSP covers every
-     directive a browser reads from one; frame-ancestors is the exception and only a response header
-     carries it, so the clickjacking rule waits on a host that can send one. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-roar-theme' https://analytics.rosslanemgmt.com https://cdn.jsdelivr.net; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self' https://api.github.com https://analytics.rosslanemgmt.com https://us.aptabase.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; upgrade-insecure-requests">
+<!-- GitHub Pages sends no response headers, so the policy lives in the page. Browsers ignore frame-ancestors
+     in a meta CSP, so it is left out: only a response header can carry it. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-roar-theme' https://analytics.rosslanemgmt.com https://cdn.jsdelivr.net; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self' https://api.github.com https://analytics.rosslanemgmt.com https://us.aptabase.com; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <title>Roar: the Mac browser your coding agent shares with you</title>
 <meta name="description" content="Roar is a free, open-source Mac browser your coding agent shares with you. Claude Code, Codex or Cursor work in your logged-in tabs, in front of you, ask before they act, and stop when you click.">
 <link rel="canonical" href="https://roarbrowser.app/">
