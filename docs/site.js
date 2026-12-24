@@ -21,7 +21,7 @@
   } catch {}
   const mb = (a) => `${Math.round(a.size / 1048576)} MB`;
   const ver = (r) => r.tag_name.replace(/^v/, '');
-  // Stable releases only; Windows files can land hours after the Mac ones, so each comes from the newest release that has it.
+  // Stable releases only; Windows files can land hours after the Mac ones, so use the newest release that has each one.
   const rels = await fetch('https://api.github.com/repos/roarbrowser/roar/releases?per_page=10').then((r) => r.ok ? r.json() : []).catch(() => []);
   const find = (re) => {
     for (const r of Array.isArray(rels) ? rels : []) {
