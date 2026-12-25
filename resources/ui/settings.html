@@ -230,7 +230,9 @@ nav a.ai-nav.in { color: var(--ink); }
       <div class="row"><span class="name">Import from<small>Bookmarks, pinned tabs, extensions, and spaces from Arc.</small></span><span class="end" id="imports">
         <button class="chip" data-import="arc">Arc</button><button class="chip" data-import="chrome">Chrome</button><button class="chip" data-import="safari">Safari</button>
         <button class="chip" data-import="firefox">Firefox</button><button class="chip" data-import="edge">Edge</button><button class="chip" data-import="dia">Dia</button></span></div>
-      <p class="reason">Add extensions like Dark Reader, LastPass or 1Password from the <a href="https://chromewebstore.google.com/" id="cws">Chrome Web Store</a>.</p>
+      <p class="reason">Add extensions like Dark Reader from the <a href="https://chromewebstore.google.com/" id="cws">Chrome Web Store</a>.</p>
+      <p class="reason">Roar saves no passwords, addresses or cards. Bring your own password manager, such as Bitwarden, 1Password or Apple Passwords: its extension fills them in.</p>
+      <div id="fill-left"></div>
     </section>
 
     <section id="tabs"><h2>Tabs &amp; Sidebar</h2>
@@ -664,6 +666,10 @@ function apply(s) {
   $('cdp-relaunch').hidden = st.cdpLive || st.cdpEnabled === st.cdpOn;
   notifyShow(st);
   aiShow(s);
+  // Spaces where Chromium's own password manager still holds something from before.
+  $('fill-left').innerHTML = s.spaces.filter((sp) => sp.savedPasswords || sp.savedForms).map((sp) => `<div class="row"><span class="name">Still saved in ${esc(sp.name)}<small>Take them to your password manager, then delete them there. Roar deletes nothing itself.</small></span><span class="end">${
+    [[sp.savedPasswords, 'password', 'passwords', 0], [sp.savedForms, 'address or card', 'addresses and cards', 1]].filter(([n]) => n).map(([n, one, many, forms]) =>
+      `<button class="btn" data-fill-space="${sp.id}" data-forms="${forms}">Open ${n} ${n === 1 ? one : many}</button>`).join('')}</span></div>`).join('');
   // One switch per space (the same flag as "Allow agents" in a space's sidebar menu).
   if (!$('agent-spaces').contains(document.activeElement))
     $('agent-spaces').innerHTML = s.spaces.map((sp) => `<label class="sp-chip"><input type="checkbox" data-space-agents="${sp.id}"${sp.agents ? ' checked' : ''}>${esc(sp.name)}</label>`).join('');
@@ -953,6 +959,7 @@ $('ex-go').onclick = async () => {
   } catch (e) { show('Nothing was copied: ' + e.message); exCheck(); }
 };
 document.querySelectorAll('[data-goto]').forEach((a) => a.onclick = (e) => { e.preventDefault(); showTab(a.dataset.goto); });
+$('fill-left').onclick = (e) => { const b = e.target.closest('[data-fill-space]'); if (b) ask({ cmd: 'fill.open', space: +b.dataset.fillSpace, forms: b.dataset.forms === '1' }); };
 $('cws').onclick = (e) => { e.preventDefault(); ask({ cmd: 'open', text: e.target.href, newTab: true }); };
 $('tips').onclick = (e) => { e.preventDefault(); ask({ cmd: 'open', text: 'roar://ui/welcome.html#tips', newTab: true }); };
 

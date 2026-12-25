@@ -1191,16 +1191,66 @@ class OtpGmailFetch : public CefURLRequestClient {
 };
 
 // Tells the controller when a space's profile has finished loading.
-// Roar leaves passwords and form fill to a password manager extension; turn
-// Chromium's own off. Prebuilt CEF ships them, so they can only be disabled per profile.
-void DisablePasswordManager(CefRefPtr<CefRequestContext> ctx) {
-  for (const char* pref : {"credentials_enable_service", "credentials_enable_autosignin",
-                           "autofill.profile_enabled", "autofill.credit_card_enabled"}) {
+// Roar has no password manager or autofill of its own: people bring theirs (Bitwarden, 1Password, Apple Passwords).
+// Chromium's are part of the prebuilt CEF, so each profile turns them off at every start: saving, generated passwords,
+// leak checks, addresses, cards, form history, ID documents. Filling a saved password has no switch that leaves passkey
+// suggestions (autocomplete="webauthn") alone, so it ends by having nothing to fill: nothing is saved, and once a space
+// holds nothing its pages are closed too (Controller::CheckFill). Extensions, passkeys and pages' autocomplete don't
+// depend on any of this.
+void SetFill(CefRefPtr<CefRequestContext> ctx, std::initializer_list<const char*> prefs, bool on) {
+  for (const char* pref : prefs) {
     auto v = CefValue::Create();
-    v->SetBool(false);
+    v->SetBool(on);
     CefString error;
-    if (ctx->CanSetPreference(pref)) ctx->SetPreference(pref, v, error);
+    if (ctx && ctx->CanSetPreference(pref)) ctx->SetPreference(pref, v, error);
   }
+}
+void DisablePasswordManager(CefRefPtr<CefRequestContext> ctx) {
+  SetFill(ctx, {"credentials_enable_service", "credentials_enable_autosignin", "credentials_enable_automatic_passkey_upgrades",
+                "automated_password_change_enabled", "profile.password_manager_leak_detection", "autofill.profile_enabled",
+                "autofill.credit_card_enabled", "autofill.payment_cvc_storage", "autofill.bnpl_enabled",
+                "autofill.email_verification_enabled", "autofill.gmail_otp_filling.enabled",
+                "autofill.autofill_ai.identity_entities_enabled", "autofill.autofill_ai.shopping_entities_enabled",
+                "autofill.autofill_ai.travel_entities_enabled"}, false);
+}
+
+// Chromium's pages for saved passwords, addresses, cards and documents. Not its passkeys page (settings/passkeys).
+bool FillPage(const std::string& url) {
+  if (StartsWith(url, "chrome://password-manager")) return true;
+  if (!StartsWith(url, "chrome://settings/")) return false;
+  std::string page = url.substr(18, url.find_first_of("/?#", 18) - 18);
+  for (const char* p : {"autofill", "passwords", "addresses", "payments", "contactInfo", "identityDocs", "travel", "shopping", "enhancedAutofill"})
+    if (page == p) return true;
+  return false;
+}
+
+// Takes their items out of a page's right-click menu, with a submenu or separator that has nothing left to hold.
+void StripFillItems(CefRefPtr<CefMenuModel> model) {
+  static const std::set<int> kFill = {
+      IDC_CONTENT_CONTEXT_GENERATEPASSWORD, IDC_CONTENT_CONTEXT_SHOWALLSAVEDPASSWORDS,
+#ifdef IDC_CONTENT_CONTEXT_AUTOFILL_FALLBACK_PASSWORDS_SELECT_PASSWORD
+      IDC_CONTENT_CONTEXT_AUTOFILL_FALLBACK_PASSWORDS_SELECT_PASSWORD,
+#endif
+#ifdef IDC_CONTENT_CONTEXT_AUTOFILL_FALLBACK_PASSWORDS_IMPORT_PASSWORDS
+      IDC_CONTENT_CONTEXT_AUTOFILL_FALLBACK_PASSWORDS_IMPORT_PASSWORDS,
+#endif
+#ifdef IDC_CONTENT_CONTEXT_AUTOFILL_FALLBACK_PASSWORDS_SUGGEST_PASSWORD
+      IDC_CONTENT_CONTEXT_AUTOFILL_FALLBACK_PASSWORDS_SUGGEST_PASSWORD,
+#endif
+#ifdef IDC_CONTENT_CONTEXT_AUTOFILL_FALLBACK_AT_MEMORY
+      IDC_CONTENT_CONTEXT_AUTOFILL_FALLBACK_AT_MEMORY,
+#endif
+  };
+  bool cut = false;
+  for (size_t i = model->GetCount(); i-- > 0;) {
+    auto sub = model->GetTypeAt(i) == MENUITEMTYPE_SUBMENU ? model->GetSubMenuAt(i) : nullptr;
+    const size_t had = sub ? sub->GetCount() : 0;
+    if (sub) StripFillItems(sub);
+    if (kFill.count(model->GetCommandIdAt(i)) || (had && !sub->GetCount())) cut |= model->RemoveAt(i);
+  }
+  auto line = [&](size_t i) { return model->GetTypeAt(i) == MENUITEMTYPE_SEPARATOR; };
+  for (size_t i = model->GetCount(); cut && i-- > 0;)
+    if (line(i) && (i == 0 || i + 1 == model->GetCount() || line(i - 1))) model->RemoveAt(i);
 }
 
 class SpaceContextHandler : public CefRequestContextHandler {
@@ -1564,6 +1614,7 @@ void Controller::Start() {
   // The file or link that launched Roar (application:openURLs: and GetURL can come before this).
   started_ = true;
   for (const auto& url : std::exchange(pending_links_, {})) OpenLink(url);
+  CheckFill(0);
 
   if (platform::Headless()) platform::HideApp();
   AutoArchiveTick();
@@ -2420,11 +2471,90 @@ void Controller::OnSpaceReady(int space) {
   // A ghost profile's tabs wait for its Site tweaks, so the first page already runs the copies.
   if (space == kGhostContext && ghost_tweaks_session_ != ghost_session_) return SeedGhostTweaks();
   ready_spaces_.insert(space);
-  if (space != kGhostContext) SetUpSiteTweaks(contexts_[space], false), WatchExtensions(space);
+  if (space != kGhostContext) {
+    SetUpSiteTweaks(contexts_[space], false), WatchExtensions(space);
+    CheckFill(space);
+  }
   for (auto& t : tabs_)
     if ((t.ghost ? kGhostContext : t.space) == space && !t.view) t.view = CreateTabView(t.url, t.space, t.ghost);
   SyncWindows();
   if (Tab* t = ActiveTab(); t && (t->ghost ? kGhostContext : t->space) == space) FocusTab(t);
+}
+
+// What Chromium's password manager and autofill still hold in |space|, from the time before Roar left both to the
+// person's own manager (or added by hand on their pages since). Counts only, asked of Chromium's own pages in a hidden
+// one. Nothing on two launches: the pages close. Something, or no answer: they stay open and one card says how to take it
+// along. Roar never deletes any of it; the person does, on those pages. |again|: someone asked for a closed page.
+void Controller::CheckFill(int space, bool again) {
+  Space* sp = State::Get().FindSpace(space);
+  if (!sp || (sp->fill_gone && !again)) return;
+  CefPostDelayedTask(TID_UI, base::BindOnce([](int space) {
+    Controller* c = Controller::Get();
+    auto count = [space](const std::string& page, const std::string& js, std::function<void(int)> then) {
+      auto ctx = Controller::Get()->SpaceContext(space);
+      if (!ctx || Controller::Get()->closing_) return;
+      OpenHiddenPage(ctx, page, new HiddenPageClient(page.substr(0, page.find('/', 9)), "(async () => { const say = (n) => console.log('__roar_fill__ ' + n); try { " + js + " } catch (e) { say(-1); } })();",
+                                                     "__roar_fill__", 15000, [then](const std::string& m) { then(atoi(m.c_str())); return true; },
+                                                     [space, page] { if (page.find("settings") != std::string::npos) DisablePasswordManager(Controller::Get()->SpaceContext(space)); }));  // Also when the page never answers.
+    };
+    if (!c->SpaceContext(space)) return;
+    count("chrome://password-manager/passwords", "say((await chrome.passwordsPrivate.getSavedPasswordList()).length);", [space, count](int passwords) {
+      if (passwords > 0) Controller::Get()->fill_left_[space].first = passwords;  // Settings shows them even if the next count fails.
+      // Chromium lists addresses and cards only while they are on.
+      SetFill(Controller::Get()->SpaceContext(space), {"autofill.profile_enabled", "autofill.credit_card_enabled"}, true);
+      count("chrome://settings/payments", "const a = chrome.autofillPrivate, n = (p) => p.then((l) => l.length); await new Promise((r) => setTimeout(r, 1500));"
+            " say(await n(a.getCreditCardList()) + await n(a.getAddressList()) + await n(a.getIbanList()) + await n(a.loadEntityInstances()).catch(() => 0));",
+            [space, passwords](int forms) { Controller::Get()->OnFillCount(space, passwords, forms); });
+    });
+  }, space), again ? 0 : 4000);
+}
+
+void Controller::OnFillCount(int space, int passwords, int forms) {
+  DisablePasswordManager(SpaceContext(space));
+  Space* sp = State::Get().FindSpace(space);
+  if (!sp) return;
+  if (passwords < 0 || forms < 0) LOG(WARNING) << "Couldn't look for all saved entries in space " << space;
+  const bool sure = passwords >= 0 && forms >= 0;  // Only two full counts close the pages.
+  passwords = std::max(passwords, 0), forms = std::max(forms, 0);
+  if (!sure && !passwords && !forms) return;
+  const bool shown = std::exchange(fill_left_[space], {passwords, forms}) != std::pair(0, 0);
+  const bool none = !passwords && !forms;
+  sp->fill_gone = none && (sp->fill_gone || sp->fill_none);
+  sp->fill_none = none;
+  SaveSoon();
+  if (none) return shown ? PushSidebar() : void();
+  const std::string title = "Take your saved " + std::string(passwords ? "passwords" : "addresses and cards") + " with you";
+  if (sp->fill_told || std::any_of(agent_alerts_.begin(), agent_alerts_.end(), [&](const AgentAlert& a) { return a.space == space && a.title == title; }))
+    return PushSidebar();
+  auto n = [](int k, const char* one, const char* many) { return std::to_string(k) + (k == 1 ? one : many); };
+  std::string what = passwords ? n(passwords, " password", " passwords") : "";
+  if (forms) what += (passwords ? " and " : "") + n(forms, " address or card", " addresses and cards");
+  AgentAlert a;
+  a.id = next_alert_id_++;
+  a.agent = "Roar";
+  a.level = "needs_you";
+  a.title = title;
+  a.body = "Roar leaves passwords and forms to your own password manager. " + what + (passwords + forms == 1 ? " is" : " are") + " still saved in " + sp->name +
+           ". " + (passwords ? "Download them as a file, import it into your password manager, then delete them here." : "Copy them to your password manager, then delete them here.") +
+           " Until then they stay.";
+  a.choices = {"Open", "Later"};
+  a.time = NowSeconds();
+  a.space = space;
+  a.on_answer = [this, space, passwords](const std::string& r) {
+    if (Space* s = State::Get().FindSpace(space)) s->fill_told = true;
+    SaveSoon();
+    if (r == "Open") OpenFillPage(space, !passwords);
+  };
+  agent_alerts_.push_back(a);
+  PushSidebar();
+}
+
+// Settings and the card: Chromium's own page, where the saved entries can be seen, downloaded and deleted.
+void Controller::OpenFillPage(int space, bool forms) {
+  if (!SpaceContext(space)) return;
+  if (forms) SetFill(SpaceContext(space), {"autofill.profile_enabled", "autofill.credit_card_enabled"}, true);  // Until the next start: Chromium lists them only while they are on.
+  if (State::Get().active_space != space) SwitchSpace(space);
+  NewTab(forms ? "chrome://settings/autofill" : "chrome://password-manager/settings", true, false, 0, space);
 }
 
 // Site tweaks in a new ghost session (resources/extensions/tweaks/lib/ghost.js). Off, as before, unless
@@ -4397,6 +4527,7 @@ int Controller::AddSpace(const std::string& name, bool switch_to) {
   int id = state.NewSpaceId();
   state.spaces.push_back({id, name.empty() ? "Space " + std::to_string(state.spaces.size() + 1)
                                            : name, FreshSpaceColor(state)});
+  state.spaces.back().fill_gone = true;  // A new profile holds nothing.
   SaveSoon();
   if (switch_to) SwitchSpace(id);
   else PushSidebar();  // Settings adds one without leaving the space Settings is open in.
@@ -5519,6 +5650,7 @@ std::string Controller::HistoryJson(const std::string& raw, size_t limit) {
 
 void Controller::BuildContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefContextMenuParams> params,
                                   CefRefPtr<CefMenuModel> model) {
+  StripFillItems(model);
   Tab* tab = FindTabByBrowser(browser);
   if (!tab) return;
   std::string link = params->GetLinkUrl();
@@ -5690,6 +5822,10 @@ std::string Controller::StateJson() {
     d->SetString("color", state.spaces[i].color);
     d->SetBool("agents", state.spaces[i].agents);
     d->SetString("icon", state.spaces[i].icon);
+    if (auto left = fill_left_.find(state.spaces[i].id); left != fill_left_.end()) {
+      d->SetInt("savedPasswords", left->second.first);
+      d->SetInt("savedForms", left->second.second);
+    }
     d->SetInt("tabCount", static_cast<int>(std::count_if(
         tabs_.begin(), tabs_.end(), [&](const Tab& t) { return t.space == state.spaces[i].id; })));
     spaces->SetDictionary(i, d);
@@ -6728,6 +6864,9 @@ bool Controller::HandleQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> 
         PollSidebarDragEnd();
       }
     });
+    callback->Success("");
+  } else if (cmd == "fill.open") {
+    OpenFillPage(msg->GetInt("space"), msg->GetBool("forms"));
     callback->Success("");
   } else if (cmd == "settings.reset") {
     // Every setting back to its default, then onboarding again. Side-effect settings go
@@ -7942,6 +8081,16 @@ void Controller::OnAddress(CefRefPtr<CefBrowser> browser, const std::string& url
     return;
   }
   if (!tab) return;
+  if (const Space* sp = State::Get().FindSpace(tab->space); sp && sp->fill_gone && FillPage(url)) {
+    CefPostTask(TID_UI, base::BindOnce([](int id) {
+      Controller* c = Controller::Get();
+      c->OpenSettings();
+      c->CloseTab(id);
+      c->ShowHint("Roar saves no passwords or cards: use your password manager's extension");
+    }, tab->id));
+    CheckFill(tab->space, true);  // Should something be there after all, its card and pages come back.
+    return;
+  }
   // Web tabs only: Roar's own pages play no sound. Attached here, not at creation: its DevTools
   // session marks the page attached, which would keep a stray (no tab) from ever being adopted.
   if (!IsUiBrowser(browser) && !browser->IsPopup() && !IsExtensionPopup(browser) && !media_watchers_.count(browser->GetIdentifier()))

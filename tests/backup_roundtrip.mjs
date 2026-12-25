@@ -160,7 +160,10 @@ try {
   await quit(roar);
   const stateB = json(join(B, 'state.json'));
   check(isDeepStrictEqual(stateB.settings, stateA.settings), 'B: settings match A');
-  check(isDeepStrictEqual(stateB.spaces, stateA.spaces), 'B: spaces (names, colors, agent access) match A');
+  // fillGone, fillNone and fillTold are about the files on this Mac: a restore forgets them and Roar counts again.
+  const spaces = (st) => st.spaces.map(({ fillGone, fillNone, fillTold, ...rest }) => rest);
+  check(isDeepStrictEqual(spaces(stateB), spaces(stateA)), 'B: spaces (names, colors, agent access) match A');
+  if (!isDeepStrictEqual(spaces(stateB), spaces(stateA))) console.log(JSON.stringify([spaces(stateA), spaces(stateB)]));
   const pins = (st) => st.tabs.filter((t) => t.pinned).map((t) => t.url);
   check(pins(stateA).length === 1 && isDeepStrictEqual(pins(stateB), pins(stateA)), 'B: pinned tabs match A');
   const exts = (d, ubol) => Object.keys(pick(json(join(d, 'Default', 'Secure Preferences')), 'extensions.settings') || {}).map((id) => id === ubol ? 'ubol' : id).sort();

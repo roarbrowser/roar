@@ -327,6 +327,11 @@ void State::Load() {
         for (size_t j = 0; j < pins->GetSize(); ++j) spaces.back().pinned_extensions.push_back(pins->GetString(j));
       spaces.back().agents = Bool(sp, "agents", true);
       spaces.back().icon = Str(sp, "icon", "");
+      if (!seed && !recheck_fill) {  // They are about this folder's own profiles as they were.
+        spaces.back().fill_gone = Bool(sp, "fillGone", false);
+        spaces.back().fill_none = Bool(sp, "fillNone", false);
+        spaces.back().fill_told = Bool(sp, "fillTold", false);
+      }
     }
     // Space 0 (the global profile) must always exist.
     if (!FindSpace(0)) spaces.insert(spaces.begin(), {0, "Personal"});
@@ -513,6 +518,9 @@ void State::Save() {
     sp->SetString("color", spaces[i].color);
     sp->SetBool("agents", spaces[i].agents);
     sp->SetString("icon", spaces[i].icon);
+    if (spaces[i].fill_gone) sp->SetBool("fillGone", true);
+    if (spaces[i].fill_none) sp->SetBool("fillNone", true);
+    if (spaces[i].fill_told) sp->SetBool("fillTold", true);
     auto pins = CefListValue::Create();
     for (size_t j = 0; j < spaces[i].pinned_extensions.size(); ++j) pins->SetString(j, spaces[i].pinned_extensions[j]);
     sp->SetList("pinnedExtensions", pins);

@@ -85,7 +85,7 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
     data_dir = roar::State::Get().Dir();
   }
   // A restore staged by Settings > Backup goes in now, before any profile is open.
-  roar::backup::ApplyPendingRestore(roar::backup::P(data_dir));
+  if (roar::backup::ApplyPendingRestore(roar::backup::P(data_dir)) >= 0) roar::State::recheck_fill = true;
   // So does a copy of extensions between spaces (Settings > Extensions).
   roar::ext_copy::ApplyPending(roar::backup::P(data_dir));
   if (roar::platform::CdpEnabled()) settings.remote_debugging_port = roar::platform::CdpPort();

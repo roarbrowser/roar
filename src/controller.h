@@ -252,6 +252,10 @@ class Controller {
   void SaveToLibrary(bool read_later);
   void OpenUiPage(const std::string& url);
   void OnSpaceReady(int space);
+  void CheckFill(int space, bool again = false);
+  void OnFillCount(int space, int passwords, int forms);
+  void OpenFillPage(int space, bool forms);
+  std::map<int, std::pair<int, int>> fill_left_;  // Space: saved passwords, saved addresses and cards.
   // |space| -1: the active one. |bundled|: with uBOL and Site tweaks, which every space already has.
   std::string ExtensionsJson(int space = -1, bool bundled = true);
   std::string GhostExtensionsJson();

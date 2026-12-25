@@ -65,6 +65,9 @@ struct Space {
   std::vector<std::string> pinned_extensions;  // Extension ids shown in the sidebar.
   bool agents = true;  // CDP clients (agents) may see and open this space's tabs.
   std::string icon;  // An emoji shown in place of the space's dot; empty shows the dot.
+  bool fill_gone = false;  // Chromium's password manager and autofill hold nothing here, so their pages are closed.
+  bool fill_none = false;  // Found nothing once; a second launch must agree, as a store that failed to load looks empty too.
+  bool fill_told = false;  // The card about what they still hold was shown.
 };
 
 // History, the archive and page text are kept per space, so one space's
@@ -119,6 +122,7 @@ class State {
   void Load();
   void Save();
   std::string Dir() const;
+  static inline bool recheck_fill = false;  // A restore just went in: Load() forgets fill_gone.
   // Chromium profile dir for a space. Chrome-style CEF only creates profiles
   // that sit directly in the root cache path, so spaces are <data>/Space-<id>.
   std::string ProfileDir(int space) const;
