@@ -1005,5 +1005,17 @@ Tabs not in front unload after 30 minutes and reload when you show them. Change 
       <description><![CDATA[The pull request list in the sidebar shows only pull requests with activity in the last 60 days, so old ones drop off by themselves. A search you wrote yourself stays as it is. To change the limit, edit @today-60d in Settings > Sidebar modules.]]></description>
       <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.49.0/Roar-1.49.0.dmg" type="application/octet-stream" sparkle:edSignature="nxW0WbrH0fB5JIfrxAcFd8WZ2E0rLEkuifr2omgfAm3RxvpmWLur3WoAWVELcTjP4sxJC07d6QO4n50sxo/8CA==" length="217418488"/>
     </item>
+    <item>
+      <title>1.50.0</title>
+      <pubDate>Fri, 25 Dec 2026 16:23:32 +0000</pubDate>
+      <sparkle:channel>beta</sparkle:channel>
+      <sparkle:version>15000</sparkle:version>
+      <sparkle:shortVersionString>1.50.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Bring your own password manager. Roar no longer saves passwords, addresses or cards and leaves them to the extension you choose, such as Bitwarden, 1Password or Apple Passwords. If something is still saved in Roar, a card shows you how to take it along. Nothing is deleted for you. Passkeys work as before.
+
+On the Mac, extensions can now connect to desktop apps that were set up for Chrome only. Settings > Extensions has the switches.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.50.0/Roar-1.50.0.dmg" type="application/octet-stream" sparkle:edSignature="Z/XbgcGonBEscNFP6LELN01noNFFZUFWvmXhpaJPMp8YH916YlBKNuKhS+XmwH+F1fQgXMwofEmn37IqWXl+Cg==" length="217449228"/>
+    </item>
   </channel>
 </rss>
