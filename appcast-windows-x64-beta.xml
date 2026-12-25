@@ -3,10 +3,10 @@
   <channel>
     <title>Roar for Windows (x64, beta)</title>
     <item>
-      <title>Roar 1.48.2</title>
-      <sparkle:releaseNotesLink>https://github.com/roarbrowser/roar/releases/tag/v1.48.2</sparkle:releaseNotesLink>
-      <pubDate>Thu, 17 Dec 2026 21:03:42 +0000</pubDate>
-      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.48.2/Roar-windows-x64-setup.exe" sparkle:version="14802" sparkle:shortVersionString="1.48.2" sparkle:os="windows" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /NORESTART" sparkle:edSignature="P3VQZqrPzRbDSIduwcKyR+XBXUCOhh53IMfjb/tLZto7N5//+DttGO4EaFG8tG2VIlmXoj9MnBp9asmPckylBQ==" length="189673548" type="application/octet-stream"/>
+      <title>Roar 1.49.0</title>
+      <sparkle:releaseNotesLink>https://github.com/roarbrowser/roar/releases/tag/v1.49.0</sparkle:releaseNotesLink>
+      <pubDate>Fri, 25 Dec 2026 04:41:39 +0000</pubDate>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.49.0/Roar-windows-x64-setup.exe" sparkle:version="14900" sparkle:shortVersionString="1.49.0" sparkle:os="windows" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /NORESTART" sparkle:edSignature="1eRkp+ScYmhSL+yQFXUW/g3B7ieW5ZjM2JJqp23rwd8jeepIWm0SP7bG6AVT1yRpdU1t2ywFUEav6W6fuSUeCw==" length="189676696" type="application/octet-stream"/>
     </item>
   </channel>
 </rss>
