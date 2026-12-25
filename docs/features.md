@@ -53,7 +53,8 @@ The [README](https://github.com/roarbrowser/roar) covers what Roar is and how to
 - Settings > Model chat lists what you've set up in the order Roar tries it: drag to reorder, and remove
   anything you don't use. Removing a coding assistant leaves it installed on your Mac.
 - Unread Gmail in the sidebar, with Read, Move and Delete per message.
-- Your open GitHub pull requests as a live folder (via `gh`).
+- Your open GitHub pull requests with activity in the last 60 days as a live folder (via `gh`). Change the
+  search in Settings > Sidebar modules; `@today-60d` in it means 60 days ago.
 - Sign-in popups open as sidebar tabs, not stray windows.
 - A history page (⌘Y) with search and a day-by-day view; Reopen All Tabs from Last Session.
 

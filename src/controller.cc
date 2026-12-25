@@ -16,6 +16,7 @@
 #include "ext_window_shim.h"
 #endif
 #include "key_passthrough.h"
+#include "github_query.h"
 #include "install_ping.h"
 #include "link_clean.h"
 #include "site_forget.h"
@@ -3823,7 +3824,7 @@ void Controller::RefreshGitHub(int attempt) {
   State& state = State::Get();
   if (!state.settings.github_folder) return;
   int space = state.active_space;
-  platform::SearchGitHub(state.settings.github_query, [space, attempt](std::string json, std::string error) {
+  platform::SearchGitHub(ResolveGitHubQuery(state.settings.github_query, std::time(nullptr)), [space, attempt](std::string json, std::string error) {
     State& s = State::Get();
     // At launch the network may not be up yet; a missing gh won't fix itself.
     if (!error.empty() && attempt < 3 && error.find("Install the GitHub CLI") == std::string::npos)

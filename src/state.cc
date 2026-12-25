@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "atomic_write.h"
+#include "github_query.h"
 #include "notify_prefs.h"
 #include "include/cef_parser.h"
 
@@ -263,6 +264,7 @@ void State::Load() {
     settings.search_migrated = false;  // A file without the key predates the picker.
     settings.agent_page_15 = false;  // A file without it predates the 15 s agent page card.
     settings.agent_needs_45 = false;  // A file without it predates the 45 s agent needs-you card.
+    settings.github_recent = false;  // A file without it predates the 60-day pull request default.
     settings.chat_defaults_seen = "openai,anthropic";  // A file without it predates Perplexity.
     settings.ping_version.clear();  // A file without it predates install counting: its next report is an update.
     for (const auto& f : SettingFields())
@@ -303,9 +305,9 @@ void State::Load() {
       if (!add.empty()) settings.chat_providers = CefWriteJSON(saved, JSON_WRITER_DEFAULT).ToString();
     }
     settings.chat_defaults_seen = Settings{}.chat_defaults_seen;
-    // The old default listed PRs in archived repos too.
-    if (settings.github_query == "is:open is:pr author:@me")
-      settings.github_query = "is:open is:pr author:@me archived:false";
+    // The old defaults listed pull requests without recent activity too.
+    if (!settings.github_recent) settings.github_query = MoveGitHubDefault(settings.github_query, Settings{}.github_query);
+    settings.github_recent = true;
   }
   if (auto z = d->GetDictionary("zoom")) {
     CefDictionaryValue::KeyList keys;

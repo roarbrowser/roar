@@ -257,7 +257,7 @@ nav a.ai-nav.in { color: var(--ink); }
       <div class="module" data-module="github">
         <div class="row head"><label class="name" for="gh-on"><span data-icon="github"></span>Pull requests<small id="gh-status">Checking GitHub CLI…</small></label><input type="checkbox" class="switch" id="gh-on"></div>
         <fieldset id="gh-opts">
-          <div class="row"><label class="name" for="gh-query">GitHub search query<small>Refreshes every 10 minutes.</small></label><span class="end"><input type="text" class="query" id="gh-query" spellcheck="false"><button class="btn" id="gh-reset">Reset</button></span></div>
+          <div class="row"><label class="name" for="gh-query">GitHub search query<small>Refreshes every 10 minutes. @today-60d means 60 days ago.</small></label><span class="end"><input type="text" class="query" id="gh-query" spellcheck="false"><button class="btn" id="gh-reset">Reset</button></span></div>
         </fieldset>
       </div>
       <div class="module" data-module="gmail">
@@ -443,7 +443,7 @@ end tell</pre>
 // Agent CLIs need macOS sandbox-exec; the Windows build can't start them yet.
 if (/^Win/.test(navigator.platform)) document.getElementById('code-copy').textContent = "Coding assistants can't run here yet: on Windows, Roar has no sandbox for them.";
 const $ = (id) => document.getElementById(id);
-const GH_DEFAULT = 'is:open is:pr author:@me archived:false';  // Matches Settings::github_query.
+const GH_DEFAULT = 'is:open is:pr author:@me archived:false updated:>=@today-60d';  // Matches Settings::github_query.
 let last = null;
 // The Hermit service is part of OpenCode: agentSetup keeps its fields at the end of OpenCode's card.
 const setup = agentSetup($('agent-setup'), { llm: false, list: true, slot: $('hermes-card'), inside: { opencode: $('hermit-sub') } });

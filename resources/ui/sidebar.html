@@ -727,7 +727,7 @@ window.roar = {
       ? (folderTab('github') ? tabRow(folderTab('github'), 0) : '') + `<div class="note">${esc(gh.status).replace(/`([^`]+)`/g, '<code>$1</code>')}</div>`
       : gh.items.length
         ? folderRows('github', gh.items, (p) => `<button class="row pr" data-url="${esc(p.url)}" title="${esc(p.title)}"><span class="dot"></span><span class="label">${esc(p.title)}<small>${esc(p.detail)}</small></span></button>`)
-        : folderRows('github', [], () => '') + '<div class="note">No open pull requests.</div>');
+        : folderRows('github', [], () => '') + '<div class="note">No matching pull requests.</div>');
 
     // Agent sessions (Claude Code, Codex, Gemini... hooked in from Settings): the module icon, its badge counting only the
     // sessions that need you, and a list in start order (newest first) so rows never jump. A row opens the session's full view.
@@ -1598,7 +1598,7 @@ $('forward').onclick = () => ask({ cmd: 'run', id: 'forward' });
 $('reload').onclick = () => ask({ cmd: 'run', id: 'reload' });
 $('gh-refresh').onclick = () => ask({ cmd: 'run', id: 'github' });
 $('gh-qbtn').onclick = () => { const f = $('gh-q'); f.hidden = !f.hidden; $('gh-qbtn').setAttribute('aria-expanded', String(!f.hidden)); if (!f.hidden) $('gh-qin').focus(); };
-const GH_DEFAULT = 'is:open is:pr author:@me archived:false';  // Matches Settings::github_query.
+const GH_DEFAULT = 'is:open is:pr author:@me archived:false updated:>=@today-60d';  // Matches Settings::github_query.
 $('gh-q').onsubmit = (e) => { e.preventDefault(); ask({ cmd: 'settings.set', settings: { githubQuery: $('gh-qin').value.trim() || GH_DEFAULT } }); };
 $('gh-qin').addEventListener('keydown', (e) => e.stopPropagation());
 $('gh-qreset').onclick = () => { $('gh-qin').value = GH_DEFAULT; ask({ cmd: 'settings.set', settings: { githubQuery: GH_DEFAULT } }); };

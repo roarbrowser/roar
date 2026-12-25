@@ -16,7 +16,8 @@ struct Settings {
   bool search_migrated = true;  // False only in a state.json from before the search picker (State::Load).
   bool agent_page_15 = true;  // False only in a state.json from before 1.29.3 (State::Load, NotifyMoveDefault).
   bool agent_needs_45 = true;  // False only in a state.json from before 1.29.4 (State::Load, NotifyMoveDefault).
-  std::string github_query = "is:open is:pr author:@me archived:false";
+  std::string github_query = "is:open is:pr author:@me archived:false updated:>=@today-60d";  // @today-60d: ResolveGitHubQuery.
+  bool github_recent = true;  // False only in a state.json from before the 60-day default (State::Load, MoveGitHubDefault).
   bool github_folder = true;
   bool artifact_group = true;  // Claude Artifact tabs the person opens get their own sidebar section.
   bool gmail_folder = true;
@@ -126,6 +127,7 @@ inline const std::vector<SettingField>& SettingFields() {
       {"agentPage15", &Settings::agent_page_15, false},
       {"agentNeeds45", &Settings::agent_needs_45, false},
       {"githubQuery", &Settings::github_query, false},
+      {"githubRecent", &Settings::github_recent, false},
       {"githubFolder", &Settings::github_folder, false},
       {"artifactGroup", &Settings::artifact_group, true},
       {"gmailFolder", &Settings::gmail_folder, false},
