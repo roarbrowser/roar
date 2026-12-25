@@ -1486,6 +1486,8 @@ void Controller::Start() {
   if (platform::Headless()) platform::InstallStatusItem();
   DisablePasswordManager(CefRequestContext::GetGlobalContext());
   SetUpSiteTweaks(CefRequestContext::GetGlobalContext(), false);
+  NativeHostsIfChanged();
+  WatchExtensions(0);
 
   UseWin(MakeWin(state.active_space));
   focused_win_ = win_->id;
@@ -1818,6 +1820,7 @@ void Controller::ClearPreview() {
 // current window was the tab shown before (no logins from Bitwarden's inline menu). Synchronous: a click
 // that brought Roar forward lands after this and keeps its own window key.
 void Controller::OnAppActive() {
+  NativeHostsSoon();  // An app may have been installed or removed meanwhile.
   if (!focus_owed_) return;
   focus_owed_ = false;
   FocusTab(ActiveTab());
@@ -1919,6 +1922,11 @@ void Controller::OpenLink(const std::string& url) {
   NewTab(url, true, false, 0, space);
 }
 
+static std::string NormalUrl(const std::string& url) {
+  CefURLParts parts;
+  return CefParseURL(url, parts) ? CefString(&parts.spec).ToString() : url;
+}
+
 int Controller::OpenTargetTab(const std::string& url) {
   // roar-mcp claims its connection's space just before new_page; a claim is used once.
   TargetClaim claim = target_claim_.expires > NowSeconds() ? target_claim_ : TargetClaim{};
@@ -1930,7 +1938,7 @@ int Controller::OpenTargetTab(const std::string& url) {
   // Schemes are case-insensitive: ROAR:// must not slip past.
   bool roar = url.size() >= 5 && std::equal(url.begin(), url.begin() + 5, "roar:",
                                             [](char a, char b) { return std::tolower((unsigned char)a) == b; });
-  if (!win_->shell || space < 0 || roar) return -1;
+  if (!win_->shell || space < 0 || roar || NativeReachGuarded(NormalUrl(url))) return -1;
   // Where agents browse is In the background: the person's Roar opens no tab for any agent.
   if (AgentScreenMode() == "off") return -1;
   // Agents' tabs open in the background; roar-mcp sends agent.front when the agent opened it for the person.
@@ -2085,6 +2093,14 @@ bool Controller::AgentMayReach(int browser_id, const std::string& profile_path, 
     Tab* t = FindTabByBrowser(it->second);
     if ((t && TweaksGuarded(t->url)) || TweaksGuarded(it->second->GetMainFrame()->GetURL().ToString())) return false;
   }
+  // Pages of an extension with a desktop app, and chrome://extensions beside it; also before the browser is known here.
+  if (it != browsers_.end()) {
+    Tab* t = FindTabByBrowser(it->second);
+    if ((t && NativeReachGuarded(t->url)) || NativeReachGuarded(it->second->GetMainFrame()->GetURL().ToString())) return false;
+  } else if (browser_id > 0) {
+    for (const auto& t : tabs_)
+      if (t.view && !t.view->GetBrowser() && NativeReachGuarded(t.url)) return false;
+  }
   // Decide by profile, which covers popups and pages Roar has not seen yet.
   // Ghost-<n> and anything unknown match no space and stay hidden.
   State& st = State::Get();
@@ -2103,6 +2119,7 @@ bool Controller::AgentMayReach(int browser_id, const std::string& profile_path, 
 bool Controller::AgentMayReachWorker(const std::string& url, const std::string& profile_path, bool off_the_record) {
   if (off_the_record) return false;
   if (State::Get().settings.tweaks_shared && StartsWith(url, std::string("chrome-extension://") + kTweaksId + "/")) return false;
+  if (NativeReachGuarded(url)) return false;
   State& st = State::Get();
   if (g_ghost_otr)
     for (const auto& sp : st.spaces)
@@ -2403,7 +2420,7 @@ void Controller::OnSpaceReady(int space) {
   // A ghost profile's tabs wait for its Site tweaks, so the first page already runs the copies.
   if (space == kGhostContext && ghost_tweaks_session_ != ghost_session_) return SeedGhostTweaks();
   ready_spaces_.insert(space);
-  if (space != kGhostContext) SetUpSiteTweaks(contexts_[space], false);
+  if (space != kGhostContext) SetUpSiteTweaks(contexts_[space], false), WatchExtensions(space);
   for (auto& t : tabs_)
     if ((t.ghost ? kGhostContext : t.space) == space && !t.view) t.view = CreateTabView(t.url, t.space, t.ghost);
   SyncWindows();
@@ -3535,6 +3552,7 @@ void Controller::SetCdp(bool on) {
   if (!cdp_http_ || on == cdp_on_) return;
   cdp_http_(on ? platform::CdpPort() : 0);
   cdp_on_ = on;
+  NativeHostsIfChanged();
   PushSidebar();
 }
 
@@ -4754,6 +4772,7 @@ void Controller::DropSpaceContext(int space) {
     if (b->IsValid() && b->GetHost()->GetRequestContext()->IsSame(it->second)) b->GetHost()->CloseBrowser(true);
   contexts_.erase(it);
   ready_spaces_.erase(space);
+  ext_watch_.erase(space);
 }
 
 void Controller::RemoveSpace(int id) {
@@ -7016,6 +7035,11 @@ bool Controller::HandleQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> 
               ? "Chrome turned " + name + " off: it's unpacked, and unpacked extensions need developer mode in chrome://extensions."
               : "Couldn't change " + name + (answer->empty() ? "" : ": " + *answer));
         }));
+  } else if (cmd == "extensions.native") {
+    // Settings > Extensions > Desktop apps. {id, on} allows an extension or takes that back.
+    if (msg->HasKey("id") && !SetNativeAllowed(msg->GetString("id"), msg->GetBool("on")))
+      return callback->Failure(0, "That extension has no desktop app here."), true;
+    callback->Success(NativeAppsJson());
   } else if (cmd == "extensions.copy") {
     // Queued for the next launch (ext_copy.h): the page relaunches once this replies.
     State& st = State::Get();
@@ -7901,7 +7925,7 @@ void Controller::OnAddress(CefRefPtr<CefBrowser> browser, const std::string& url
   if (KeepAboveTabs(tab, IsUiBrowser(browser), url) && !IsExtensionPopup(browser))
     platform::KeepAbove(browser->GetHost()->GetWindowHandle());
   // A page an agent is on can land on Site tweaks (a .user.js link opens its installer): AgentMayReach hides it, so cut it off.
-  if (State::Get().settings.tweaks_shared && TweaksGuarded(url) && cdp_detach_hidden_) cdp_detach_hidden_();
+  if (((State::Get().settings.tweaks_shared && TweaksGuarded(url)) || NativeReachGuarded(url)) && cdp_detach_hidden_) cdp_detach_hidden_();
   // A window Chrome's UI opened outside Roar (an extension's chrome.tabs.create):
   // reopen its page as a Roar tab and close the stray window. Only its first
   // address decides. Pages a CDP client opened (Target.createTarget) must stay
@@ -8465,6 +8489,7 @@ bool Controller::OnGesture(CefRefPtr<CefBrowserView> view, cef_gesture_command_t
 
 // Changes within 3 s share one state.json write: busy pages and agents asked for one a second.
 void Controller::SaveSoon() {
+  if (!closing_) NativeHostsIfChanged();
   if (save_pending_ || closing_) return;
   save_pending_ = true;
   CefPostDelayedTask(TID_UI, base::BindOnce([] {

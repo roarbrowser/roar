@@ -58,6 +58,8 @@ struct Settings {
   std::string hermit_url;  // A Hermit service whose opencode sessions and board show in the sidebar (controller_hermit.cc).
                            // Its password lives in the Keychain (kHermitSecret), never here.
   bool clean_links = true;
+  bool chrome_native_hosts = true;  // Extensions may use desktop apps registered with Chrome (Mac, controller_native.cc).
+  std::string native_allowed, native_asked;  // Extension ids allowed to in a space open to agents; those already hinted at.
   bool auto_pip = true;  // A video playing with sound goes into picture in picture when you switch away from its tab.
   bool clean_safelinks = true, clean_mcas = true, clean_tracking = true;  // Which cleanups CleanLink does (CleanOptions).
   std::string clean_params;  // The user's own query parameters to drop from copied links, comma-separated.
@@ -142,6 +144,9 @@ inline const std::vector<SettingField>& SettingFields() {
       {"pinnedCentered", &Settings::pinned_centered, true},
       {"cleanLinks", &Settings::clean_links, true},
       {"autoPip", &Settings::auto_pip, true},
+      {"chromeNativeHosts", &Settings::chrome_native_hosts, true},
+      {"nativeAllowed", &Settings::native_allowed, false},
+      {"nativeAsked", &Settings::native_asked, false},
       {"cleanSafeLinks", &Settings::clean_safelinks, true},
       {"cleanMcas", &Settings::clean_mcas, true},
       {"cleanTracking", &Settings::clean_tracking, true},

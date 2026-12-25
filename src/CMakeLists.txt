@@ -10,12 +10,13 @@ set(ROAR_SRCS
   arc_import.cc arc_import.h
   browser_app.cc browser_app.h
   client.cc client.h
-  controller.cc controller.h controller_backup.cc controller_boards.cc controller_dictation.cc controller_hermes.cc controller_hermit.cc controller_share.cc
+  controller.cc controller.h controller_backup.cc controller_boards.cc controller_dictation.cc controller_hermes.cc controller_hermit.cc controller_native.cc controller_share.cc
   backup.h boards.h
   dictation.cc dictation.h
   library.cc library.h
   ext_copy.h
   ext_paths.h
+  native_hosts.h
   ascii_lower.h
   link_clean.cc link_clean.h
   site_forget.h

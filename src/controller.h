@@ -166,6 +166,15 @@ class Controller {
   std::set<std::string> GhostReachExtensions(int space);
   bool GhostReachGuarded(int space, const std::string& url);
   int GhostSourceSpace();
+  // Desktop apps registered with Chrome only (controller_native.cc).
+  void WatchExtensions(int space);
+  void NativeHostsSoon();
+  void NativeHostsIfChanged();
+  void SyncNativeHosts();
+  std::string NativeAppsJson();
+  bool SetNativeAllowed(const std::string& id, bool on);
+  bool NativeReachGuarded(const std::string& url);
+  bool ExtensionsPageNavigation(CefRefPtr<CefBrowser> browser, const std::string& url);
   CefRefPtr<CefRequestContext> SpaceContext(int space);
   // Site tweaks across spaces: tells a worker whether sharing is on and, when it is, passes its snapshot to the others.
   void TweaksShareFrom(const std::string& session);
@@ -684,6 +693,18 @@ class Controller {
   void (*cdp_http_)(int port) = nullptr;  // Roar's CEF patch: opens (port) or closes (0) it live.
   void (*cdp_detach_hidden_)() = nullptr;  // Roar's CEF patch: drops CDP clients from targets AgentMayReach now refuses.
   void SetCdp(bool on);
+  struct NativeExt {
+    std::string path;
+    bool agents = false;  // In a space agents can reach.
+  };
+  std::map<std::string, NativeExt> native_exts_;              // Installed extensions, by id.
+  std::map<std::string, std::set<std::string>> native_apps_;  // Installed extension -> the apps Chrome's manifests name for it.
+  std::set<std::string> native_ids_, native_skipped_;         // Extensions that can or could connect in this run; logged files.
+  bool native_any_ = false, native_soon_ = false;
+  std::string native_state_;
+  std::map<int, CefRefPtr<CefRegistration>> ext_watch_;
+  std::map<std::string, std::string> SpaceExtensions(int space);
+  std::string ExtensionName(const std::string& id);
   int gmail_refresh_gen_ = 0;  // Debounces refreshes while the mail tab navigates.
   int command_height_ = 0;
   bool command_new_tab_ = true;

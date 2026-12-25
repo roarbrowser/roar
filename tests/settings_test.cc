@@ -8,7 +8,7 @@
 int main() {
   // Saved JSON names are a file format: this list changes only by adding to it.
   const std::set<std::string> want = {"archiveAfterHours", "unloadHiddenMinutes", "onboarded", "searchUrl", "githubQuery", "githubFolder",
-      "gmailFolder", "indexPages", "sidebarWidth", "pinnedColumns", "pinnedCentered", "cleanLinks", "autoPip", "askDefault",
+      "gmailFolder", "indexPages", "sidebarWidth", "pinnedColumns", "pinnedCentered", "cleanLinks", "autoPip", "chromeNativeHosts", "nativeAllowed", "nativeAsked", "askDefault",
       "claudeSidebar", "autoDismissDone", "claudeAlertDone", "claudeAlertNeeds", "claudeAlertSystem", "agentFiles",
       "claudeHooksOffered", "agentHooksHad", "cdpOpen", "cdpWinOff", "tweaksShared", "chatOrder", "chatHidden", "agentHeadless", "searchMigrated", "askLlms", "agentTool", "agentPins", "agentSection", "hermitUrl",
       "cleanSafeLinks", "cleanMcas", "cleanTracking", "cleanParams", "agentFilesRow", "sidebarCounts", "agentHooksIgnore", "agentHooksSnooze", "agentColors", "agentHidden", "agentThinking", "agentTerminal", "chatProviders", "chatModel", "chatDefaultsSeen", "chatSearch", "afterUpdates", "agentRingSeen", "agentOrder", "agentNames", "hiddenCounts", "dictation", "dictationKey", "footerTour", "agentsHadRing", "outlookIcon", "outlookMail", "dockBadge", "artifactGroup", "notifications", "messagesCodes", "mailCodes", "spaceRules", "autoNameDownloads", "autoNameTabs",

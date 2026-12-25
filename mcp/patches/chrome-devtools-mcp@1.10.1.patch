@@ -975,6 +975,45 @@ index dd0f5bbb9aef8db8da722ada3bd090b9f94a113f..78f88c9708d25edc591f7eb66071d0a9
      annotations: {
          category: ToolCategory.NETWORK,
          readOnlyHint: true,
+diff --git a/build/src/tools/pages.js b/build/src/tools/pages.js
+index 9e05713..5f36eb8 100644
+--- a/build/src/tools/pages.js
++++ b/build/src/tools/pages.js
+@@ -7,6 +7,7 @@ import { zod } from '../third_party/index.js';
+ import { logger } from '../utils/logger.js';
+ import { validateUrl } from '../utils/url.js';
+ import { ToolCategory } from './categories.js';
++import { roarPageScript } from '../utils/roarPageScript.js';
+ import { CLOSE_PAGE_ERROR, definePageTool, defineTool, timeoutSchema, } from './ToolDefinition.js';
+ export const listPages = defineTool((args) => {
+     return {
+@@ -178,7 +179,7 @@ export const navigatePage = definePageTool((args) => {
+             }
+             let initScriptId;
+             if (request.params.initScript) {
+-                const { identifier } = await page.pptrPage.evaluateOnNewDocument(request.params.initScript);
++                const { identifier } = await page.pptrPage.evaluateOnNewDocument(roarPageScript(request.params.initScript));
+                 initScriptId = identifier;
+             }
+             try {
+diff --git a/build/src/tools/script.js b/build/src/tools/script.js
+index 2653ee4..b69ed77 100644
+--- a/build/src/tools/script.js
++++ b/build/src/tools/script.js
+@@ -153,6 +153,13 @@ Example with arguments: \`(el) => el.innerText\`
+                 const frames = new Set();
+                 for (const uid of uidArgs ?? []) {
+                     const handle = await mcpPage.getElementByUid(uid);
++                    // Roar: scripts run in web page frames only; clicking and filling work everywhere.
++                    for (let f = handle.frame; f; f = f.parentFrame()) {
++                        if (f.url().startsWith('chrome-extension:')) {
++                            await handle.dispose();
++                            throw new Error("Scripts can't run in a browser extension's frame. Use click, fill or take_snapshot there.");
++                        }
++                    }
+                     frames.add(handle.frame);
+                     stack.use(handle);
+                     args.push(handle);
 diff --git a/build/src/tools/snapshot.js b/build/src/tools/snapshot.js
 index a1918ed028d7dfbf35da20e0782de69eabc5ab0f..2b447aafcfb23a3609673b647b4aac9f28668ba5 100644
 --- a/build/src/tools/snapshot.js
@@ -1432,6 +1471,17 @@ index 0000000000000000000000000000000000000000..2c3fb302d556164cc7841c88a2e851e2
 +            void stop(frame.url());
 +        }
 +    });
++}
+diff --git a/node_modules/chrome-devtools-mcp/build/src/utils/roarPageScript.js b/build/src/utils/roarPageScript.js
+new file mode 100644
+index 0000000..d3b3722
+--- /dev/null
++++ b/build/src/utils/roarPageScript.js
+@@ -0,0 +1,5 @@
++// Roar: an init script runs in web page frames only. It must parse by itself, so it can't close the block.
++export function roarPageScript(script) {
++    new Function(script);
++    return `if (!String(self.origin).startsWith('chrome-extension:')) {\n${script}\n}`;
 +}
 diff --git a/build/src/utils/url.js b/build/src/utils/url.js
 index 46a1cfdbf5d9091ee06022fe3bdf8f3cc843dcc1..a2a41520cda2d1fbb8cb4bfc1edd6ea0792363a0 100644
