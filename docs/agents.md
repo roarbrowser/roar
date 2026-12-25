@@ -49,6 +49,10 @@ port 9444) started on demand.
 - **Also scriptable:** AppleScript (`open url`, `execute javascript`, `get URL of every tab`)
   and raw CDP on `127.0.0.1:9222` (extra instances start at 9333).
 
+## Other browser tools
+
+Playwright MCP, Chrome DevTools MCP, browser-use and chrome-cdp-skill can drive Roar over CDP too. Tested setup, versions and limits: [roarbrowser.app/tools.html](https://roarbrowser.app/tools.html).
+
 ## Manual setup for more clients
 
 opencode (`~/.config/opencode/opencode.json`): `{ "mcp": { "roar": { "type": "local", "command": ["/Applications/Roar.app/Contents/Resources/roar-mcp"], "enabled": true } } }`

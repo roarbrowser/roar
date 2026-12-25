@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- GitHub Pages sends no response headers, so the policy lives in the page. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-roar-theme'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
+<title>Use Roar with other browser tools | Roar</title>
+<meta name="description" content="Tested setup for Playwright MCP, Chrome DevTools MCP, browser-use and chrome-cdp-skill with the Roar browser, with exact versions and known limits.">
+<link rel="canonical" href="https://roarbrowser.app/tools.html">
+<meta property="og:title" content="Use Roar with other browser tools">
+<meta property="og:site_name" content="Roar">
+<meta property="og:type" content="website">
+<meta property="og:description" content="Tested setup for Playwright MCP, Chrome DevTools MCP, browser-use and chrome-cdp-skill, with exact versions and known limits.">
+<meta property="og:image" content="https://roarbrowser.app/media/roar-social.png">
+<meta property="og:url" content="https://roarbrowser.app/tools.html">
+<link rel="icon" href="media/lion.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="media/roar-avatar.png">
+<link rel="stylesheet" href="site.css">
+<script nonce="roar-theme">
+// Saved theme applies before paint; storage can be blocked, so fall back to the system setting.
+try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t } catch {}
+</script>
+</head>
+<body>
+<header class="wrap top">
+  <a class="brand" href="./"><img src="media/lion.svg" alt="">Roar</a>
+</header>
+<main>
+<div class="wrap hero">
+  <div>
+    <h1>Bring your own tool.</h1>
+    <p class="sub">Roar has its own MCP server, which is the easiest way to connect an agent. If you already use one of the tools below, it can drive Roar too.</p>
+    <div class="cta"><a class="btn ghost" href="./#agents">Use the built-in server</a></div>
+    <p class="arch">Tested December 24, 2026 on a Mac with Roar 1.48.2, in a separate Roar with its own empty profile.</p>
+  </div>
+</div>
+
+<section aria-labelledby="first-h">
+  <div class="wrap">
+    <h2 id="first-h">Read this first</h2>
+    <p><strong>The token gives full control of a signed-in browser.</strong> Any program that has it can read and act in every space where you allow agents, as you. Never paste it into a chat, a repo or a config file you share.</p>
+    <p>These tools also skip limits of the built-in server. They can list and act on your own open tabs. They have no sidebar cards to ask you with. Spaces where agents are off and ghost tabs stay hidden from them.</p>
+    <p>Tell your agent to open its own tab first and to close only that one. Click the dot under the settings icon to cut a space off at any time.</p>
+    <p class="note">Roar makes a new token each time it starts. The scripts below read it when the tool starts, so restart the tool after you restart Roar. They use port 9222, which is your normal Roar. Allow agents to connect must be on in Settings.</p>
+  </div>
+</section>
+
+<section aria-labelledby="pw-h">
+  <div class="wrap">
+    <h2 id="pw-h">Playwright MCP <span class="time">0.0.88</span></h2>
+    <p>Save this as <code>~/.local/bin/roar-playwright-mcp</code>, then run <code>chmod 700</code> on it:</p>
+    <pre><code>#!/bin/bash
+token=$(cat "$HOME/Library/Application Support/Roar/cdp-token") || exit 1
+export PLAYWRIGHT_MCP_CDP_ENDPOINT="http://127.0.0.1:9222"
+export PLAYWRIGHT_MCP_CDP_HEADERS="X-Roar-Token: $token"
+exec npx -y @playwright/mcp@0.0.88 "$@"</code></pre>
+    <p>Give your MCP client the full path of that file as the command, with no arguments.</p>
+    <p class="note"><strong>Worked:</strong> list, open and close tabs, snapshot, type, click, screenshot. <code>browser_close</code> disconnects and leaves Roar and its tabs open.</p>
+    <p class="note"><strong>Limit:</strong> a first <code>browser_navigate</code> fails with <code>net::ERR_ABORTED</code>, because Playwright starts on a page of Roar's own that refuses to navigate. Call <code>browser_tabs</code> with <code>new</code> first. After the agent closes its tab, one of yours becomes the current one, so it needs a new tab again.</p>
+  </div>
+</section>
+
+<section aria-labelledby="cdt-h">
+  <div class="wrap">
+    <h2 id="cdt-h">Chrome DevTools MCP <span class="time">1.17.0</span></h2>
+    <p>Roar's built-in server is based on this one. Use the original only if you need something the built-in one lacks. Save this as <code>~/.local/bin/roar-devtools-mcp</code>, then run <code>chmod 700</code> on it:</p>
+    <pre><code>#!/bin/bash
+token=$(cat "$HOME/Library/Application Support/Roar/cdp-token") || exit 1
+ws=$(curl -sf -H @- "http://127.0.0.1:9222/json/version" &lt;&lt;&lt; "X-Roar-Token: $token" |
+  sed -n 's/.*"webSocketDebuggerUrl": "\(.*\)".*/\1/p')
+config="$HOME/.cache/roar/devtools-mcp.json"
+mkdir -p "$HOME/.cache/roar"
+rm -f "$config"
+(umask 077; printf '{"wsEndpoint":"%s?roar_token=%s"}\n' "$ws" "$token" &gt; "$config")
+exec npx -y chrome-devtools-mcp@1.17.0 --config "$config" "$@"</code></pre>
+    <p>Give your MCP client the full path of that file as the command, with no arguments.</p>
+    <p class="note"><strong>Worked:</strong> list, open and close pages, snapshot, fill, click, screenshot. Roar stays open when the server stops.</p>
+    <p class="note"><strong>Limits:</strong> <code>--browserUrl</code> does not work, with or without the token in the address (HTTP 403). The first page in the list is Roar's own and refuses to navigate, so use <code>new_page</code>. The config file holds the token, so treat it like a password. The script makes it again at each start.</p>
+  </div>
+</section>
+
+<section aria-labelledby="bu-h">
+  <div class="wrap">
+    <h2 id="bu-h">browser-use <span class="time">1.0.12</span></h2>
+    <p>For the command line, set the address before the first call:</p>
+    <pre><code>token=$(cat "$HOME/Library/Application Support/Roar/cdp-token")
+ws=$(curl -sf -H @- "http://127.0.0.1:9222/json/version" &lt;&lt;&lt; "X-Roar-Token: $token" |
+  sed -n 's/.*"webSocketDebuggerUrl": "\(.*\)".*/\1/p')
+export BU_CDP_WS="$ws?roar_token=$token"
+browser-use &lt;&lt;'PY'
+tab = new_tab("https://example.com")
+print(page_info())
+cdp("Target.closeTarget", targetId=tab)
+PY</code></pre>
+    <p>In Python, pass the same address: <code>Browser(cdp_url=os.environ["BU_CDP_WS"])</code>.</p>
+    <p class="note"><strong>Worked:</strong> on the command line, open a tab, read it, type, click, close it. In Python, <code>Browser</code> starts and stops. Roar stays open. A full <code>Agent</code> run with a model was not tested.</p>
+    <p class="note"><strong>Limits:</strong> an <code>http://</code> address fails with HTTP 403, in <code>BU_CDP_URL</code> and in <code>cdp_url</code>, even with the token. In Python, an empty tab stays open after <code>stop()</code>. With no tab open, <code>Browser</code> starts on a page of Roar's own that refuses to navigate, so open one first. The command line puts a horse emoji in front of the title of its tab. After you restart Roar, run <code>browser-use --reload</code> and set the address again.</p>
+  </div>
+</section>
+
+<section aria-labelledby="skill-h">
+  <div class="wrap">
+    <h2 id="skill-h">chrome-cdp-skill <span class="time">commit ffea76a</span></h2>
+    <p>This skill reads a port file, which Roar does not write. Make a private one in the folder of the skill:</p>
+    <pre><code>export CDP_PORT_FILE="$HOME/.cache/cdp/roar-port"
+token=$(cat "$HOME/Library/Application Support/Roar/cdp-token")
+ws=$(curl -sf -H @- "http://127.0.0.1:9222/json/version" &lt;&lt;&lt; "X-Roar-Token: $token" |
+  sed -n 's/.*"webSocketDebuggerUrl": "\(.*\)".*/\1/p')
+mkdir -p "$HOME/.cache/cdp"
+rm -f "$CDP_PORT_FILE"
+(umask 077; printf '9222\n/%s?roar_token=%s\n' "${ws#ws://*/}" "$token" &gt; "$CDP_PORT_FILE")
+scripts/cdp.mjs list</code></pre>
+    <p class="note"><strong>Worked:</strong> <code>list</code>, <code>open</code>, <code>snap</code>, <code>eval</code>, <code>click</code>, <code>nav</code>, <code>evalraw</code> and <code>stop</code>.</p>
+    <p class="note"><strong>Limits:</strong> the file holds the token, so treat it like a password. Make it again after Roar restarts. Use <code>open</code> for a tab of its own.</p>
+  </div>
+</section>
+
+<section aria-labelledby="other-h">
+  <div class="wrap">
+    <h2 id="other-h">Another tool?</h2>
+    <p>A tool that connects over the Chrome DevTools Protocol works if it can send the header <code>X-Roar-Token</code>, or if it keeps <code>?roar_token=</code> in the WebSocket address. If it can do neither, Roar answers HTTP 403. Tools that end by closing the browser will quit Roar, so check that before you connect one.</p>
+    <p class="note">Something here out of date? <a href="https://github.com/roarbrowser/roar/issues">Open an issue</a>.</p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <a href="https://github.com/roarbrowser/roar">github.com/roarbrowser/roar</a>
+    <a href="./">Home</a>
+    <span>Playwright, Chrome, browser-use and all other product names are trademarks of their owners; Roar is not affiliated with or endorsed by them.</span>
+  </div>
+</footer>
+</body>
+</html>
