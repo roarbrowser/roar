@@ -10,6 +10,10 @@
 #include "platform.h"
 #include "state.h"
 #ifdef __APPLE__
+#include <libproc.h>
+#include <signal.h>
+#include <sys/sysctl.h>
+
 #include "native_hosts.h"
 #endif
 
@@ -51,6 +55,27 @@ std::string Join(const std::set<std::string>& ids) {
   return out;
 }
 
+// Ends the desktop app programs the engine started for these extensions, which closes their connections. The engine
+// starts each as its own child and gives it the extension's address as an argument.
+void StopHosts(const std::set<std::string>& ids) {
+  if (ids.empty()) return;
+  std::vector<pid_t> kids(4096);
+  int n = proc_listchildpids(getpid(), kids.data(), static_cast<int>(kids.size() * sizeof(pid_t)));
+  for (int i = 0; i < n && i < static_cast<int>(kids.size()); ++i) {
+    int mib[] = {CTL_KERN, KERN_PROCARGS2, kids[i]};
+    size_t size = 0;
+    if (kids[i] <= 0 || sysctl(mib, 3, nullptr, &size, nullptr, 0) != 0) continue;
+    std::string args(size, '\0');
+    if (sysctl(mib, 3, args.data(), &size, nullptr, 0) != 0) continue;
+    args.resize(size);
+    for (const auto& id : ids)
+      if (args.find(std::string(1, '\0') + kExt + id + "/" + '\0') != std::string::npos) {
+        kill(kids[i], SIGTERM);
+        break;
+      }
+  }
+}
+
 class ExtensionsObserver : public CefPreferenceObserver {
  public:
   void OnPreferenceChanged(const CefString&) override { Controller::Get()->NativeHostsSoon(); }
@@ -79,11 +104,22 @@ std::map<std::string, std::string> Controller::SpaceExtensions(int space) {
     auto all = ctx ? ctx->GetPreference("extensions.settings") : nullptr;
     add(all && all->GetType() == VTYPE_DICTIONARY ? all->GetDictionary() : nullptr);
   } else {  // Its profile isn't open yet: what it saved last.
-    for (const char* file : {"/Preferences", "/Secure Preferences"}) {
-      auto d = ParseDict(native_hosts::ReadAll(profile + file));
+    const std::string files[] = {profile + "/Preferences", profile + "/Secure Preferences"};
+    std::string stamp;
+    for (const auto& file : files) {
+      struct stat st;
+      stamp += stat(file.c_str(), &st) != 0 ? "-|"
+          : std::to_string(st.st_ino) + "," + std::to_string(st.st_size) + "," + std::to_string(st.st_mtimespec.tv_sec) + "." +
+                std::to_string(st.st_mtimespec.tv_nsec) + "|";
+    }
+    auto& saved = native_saved_[space];
+    if (saved.first == stamp) return saved.second;
+    for (const auto& file : files) {
+      auto d = ParseDict(native_hosts::ReadAll(file));
       auto ext = d ? d->GetDictionary("extensions") : nullptr;
       add(ext ? ext->GetDictionary("settings") : nullptr);
     }
+    saved = {stamp, out};
   }
   return out;
 }
@@ -117,7 +153,8 @@ void Controller::SyncNativeHosts() {
   State& st = State::Get();
   const char* home = getenv("HOME");
   if (!home || !*home) return;
-  native_exts_.clear();
+  std::map<std::string, NativeExt> before;
+  before.swap(native_exts_);
   bool agents = cdp_on_ && AgentScreenMode() != "off";
   for (const auto& sp : st.spaces)
     for (const auto& [id, path] : SpaceExtensions(sp.id)) {
@@ -125,7 +162,14 @@ void Controller::SyncNativeHosts() {
       e.path = path;
       e.agents |= agents && sp.agents;
     }
-  auto allowed = Ids(st.settings.native_allowed);
+  auto allowed = Ids(st.settings.native_allowed), asked = Ids(st.settings.native_asked);
+  bool forgot = false;  // Removed from every space: installed again, it asks again.
+  for (const auto& [id, e] : before)
+    if (!native_exts_.count(id) && allowed.erase(id) + asked.erase(id) > 0) {
+      st.settings.native_allowed = Join(allowed);
+      st.settings.native_asked = Join(asked);
+      forgot = true;
+    }
   native_hosts::Options o;
   o.on = st.settings.chrome_native_hosts;
   o.own = st.Dir() + "/NativeMessagingHosts";
@@ -140,16 +184,24 @@ void Controller::SyncNativeHosts() {
   for (const auto& s : r.skipped)
     if (native_skipped_.insert(s).second) LOG(WARNING) << "Desktop app manifest skipped: " << s;
   native_apps_.clear();
+  std::set<std::string> may;
   for (const auto& h : r.hosts)
     for (const auto& id : h.ids)
-      if (native_exts_.count(id)) native_apps_[id].insert(h.description);
+      if (native_exts_.count(id)) {
+        native_apps_[id].insert(h.description);
+        if (o.on && o.allow(id)) may.insert(id);
+      }
+  // No longer allowed: what is still connected ends too.
+  for (const auto& id : may) native_may_.erase(id);
+  StopHosts(native_may_);
+  native_may_ = may;
   // Kept until quit: an app that was connected may still be running.
   size_t had = native_ids_.size() + native_any_;
   native_ids_.insert(r.ids.begin(), r.ids.end());
   native_any_ |= r.any;
   if (native_ids_.size() + native_any_ != had && cdp_detach_hidden_) cdp_detach_hidden_();
+  if (forgot) SaveSoon();
   if (!o.on) return;
-  auto asked = Ids(st.settings.native_asked);
   for (const auto& [id, apps] : native_apps_)
     if (native_exts_[id].agents && !allowed.count(id) && asked.insert(id).second) {
       st.settings.native_asked = Join(asked);

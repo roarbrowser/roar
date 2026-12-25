@@ -37,9 +37,10 @@ const host = (name) => {
   writeFileSync(p, `#!/usr/bin/python3 -I
 import sys,struct,os
 n=sys.stdin.buffer.read(4)
-if len(n)==4:
+while len(n)==4:
   sys.stdin.buffer.read(struct.unpack('<I',n)[0]); o=('"'+os.path.basename(sys.argv[0])+'"').encode()
   sys.stdout.buffer.write(struct.pack('<I',len(o))+o); sys.stdout.buffer.flush()
+  n=sys.stdin.buffer.read(4)
 `);
   chmodSync(p, 0o755);
   return p;
@@ -60,7 +61,12 @@ writeFileSync(join(dir, 'manifest.json'), JSON.stringify({
   content_scripts: [{ matches: ['http://127.0.0.1/*'], js: ['cs.js'] }],
   web_accessible_resources: [{ resources: ['frame.html'], matches: ['http://127.0.0.1/*'] }],
 }));
-writeFileSync(join(dir, 'sw.js'), `chrome.runtime.onMessage.addListener((m) => { chrome.runtime.sendNativeMessage(m.host, {hi: 1}).then((a) => a, (e) => 'ERR ' + e.message)
+// "hold" keeps a connection open, "held" uses it again.
+writeFileSync(join(dir, 'sw.js'), `let port, next; const tell = (n, r) => fetch('${site}/report?n=' + n + '&r=' + encodeURIComponent(r));
+chrome.runtime.onMessage.addListener((m) => {
+  if (m.host === 'hold') { port = chrome.runtime.connectNative('${HOST}'); port.onMessage.addListener((a) => tell(next, a)); port.onDisconnect.addListener(() => { port = null; }); }
+  if (m.host === 'hold' || m.host === 'held') { next = m.n; if (port) port.postMessage({ hi: 1 }); else tell(m.n, 'closed'); return; }
+  chrome.runtime.sendNativeMessage(m.host, {hi: 1}).then((a) => a, (e) => 'ERR ' + e.message)
   .then((r) => fetch('${site}/report?n=' + m.n + '&r=' + encodeURIComponent(r))); });`);
 writeFileSync(join(dir, 'cs.js'), `const m = /^\\/ask\\/(\\d+)\\/(.+)$/.exec(location.pathname); if (m) chrome.runtime.sendMessage({ n: m[1], host: m[2] });`);
 for (const p of ['frame', 'options']) writeFileSync(join(dir, p + '.html'), `<title>probe ${p}</title>${p}`);
@@ -101,7 +107,8 @@ try {
   check(app?.on === false && app?.name === 'Desktop app probe' && app?.app === 'Example app', `Settings lists the extension, not allowed yet (${JSON.stringify(app)})`);
   check(await connects() === NONE, 'in a space open to agents the extension does not connect by itself');
   check(copies().length === 0, 'and nothing was copied');
-  check(await a.run(await a.attach(await worker()), SEND(HOST)) === NONE, "an agent in the extension's worker gets no app");
+  const early = await a.attach(await worker());
+  check(await a.run(early, SEND(HOST)) === NONE, "an agent in the extension's worker gets no app");
   await open(`${site}/framed`);
   const framed = await until(async () => (await a.targets()).find((t) => t.type === 'page' && t.url === `${site}/framed`));
   const page = await a.attach(framed);
@@ -110,11 +117,16 @@ try {
   check(!!frame, "an agent reaches the extension's frame in a page");
   check(await a.run(frame?.params.sessionId, SEND(HOST)) === NONE, 'and gets no app there either');
 
+  const opt = await a.attach(await a.send('Target.createTarget', { url: `chrome-extension://${ext}/options.html` }));
+  await sleep(1000);
+  check(await a.run(opt, SEND(HOST)) === NONE, "nor in a page of the extension");
+
   // Allowed by the person.
   await ask({ cmd: 'extensions.native', id: ext, on: true });
   check(await connects() === 'chrome_app', 'allowed in Settings: it connects, without a restart');
   check(copies().join() === HOST + '.json', `only that app was copied (${copies()})`);
   check((await mine()).length === 0, "its worker is off limits to agents");
+  check(await a.run(early, '1') === undefined && await a.run(opt, '1') === undefined, 'also to one that was attached before');
   await open(`chrome-extension://${ext}/options.html`); await open('chrome://extensions/'); await sleep(2500);
   const tabs = (await ask({ cmd: 'state' })).tabs.map((t) => t.url);
   check(tabs.some((u) => u.endsWith('options.html')) && tabs.some((u) => u.startsWith('chrome://extensions')), "the person opens its page and chrome://extensions");
@@ -129,16 +141,35 @@ try {
   const after = (await ask({ cmd: 'state' })).tabs;
   check(after.some((t) => t.url === `${site}/agent`) && !after.some((t) => t.title === 'ran'), "an agent can't take its own tab there");
 
-  await ask({ cmd: 'extensions.native', id: ext, on: false });
+  check(await connects('hold') === 'chrome_app' && await connects('held') === 'chrome_app', 'a connection stays open');
+  await ask({ cmd: 'extensions.native', id: ext, on: false }); await sleep(500);
+  check(await connects('held') === 'closed', 'taken back: the open connection ends');
   check(await connects() === NONE && copies().length === 0, 'taken back: no connection, no copy');
 
   // Closed to agents, open again.
   const space = (await ask({ cmd: 'state' })).spaces[0].id;
   await ask({ cmd: 'space.agents', id: space, on: false });
   check(await connects() === 'chrome_app', 'a space closed to agents connects without asking');
-  await ask({ cmd: 'space.agents', id: space, on: true });
+  const late = [await a.run(frame.params.sessionId, SEND(HOST)), await a.run(page, '1'), await a.run(early, '1')];
+  check(late.every((x) => x === undefined), `an agent attached before it was closed is out (${late})`);
+  await connects('hold');
+  await ask({ cmd: 'space.agents', id: space, on: true }); await sleep(500);
+  check(await connects('held') === 'closed', 'opening the space to agents ends an open connection');
   check(copies().length === 0 && await connects() === NONE, 'opening it to agents ends that');
   await ask({ cmd: 'space.agents', id: space, on: false });
+
+  // Another space, open to agents and not opened yet: what its profile saved last counts.
+  const two = (await ask({ cmd: 'space.add', name: 'Two', switch: false })).spaces.at(-1).id, saved = join(data, `Space-${two}`);
+  await ask({ cmd: 'space.agents', id: two, on: true });
+  const has = (ids) => { mkdirSync(saved, { recursive: true }); writeFileSync(join(saved, 'Secure Preferences'), JSON.stringify({ extensions: { settings: Object.fromEntries(ids.map((i) => [i, { path: dir }])) } })); return ask({ cmd: 'extensions.native' }); };
+  const other = 'a'.repeat(32), allowed = (want) => until(async () => (JSON.parse(readFileSync(join(data, 'state.json'), 'utf8')).settings?.nativeAllowed ?? '') === want, 20000);
+  check((await has([ext, other])).apps.length === 2 && await connects() === NONE, 'also in a space not opened yet: it does not connect by itself');
+  await ask({ cmd: 'extensions.native', id: other, on: true });
+  check(await allowed(other), 'the choice is saved');
+  await has([ext]);
+  check(await allowed(''), 'and forgotten when the extension is gone from every space');
+  await has([]);
+  check(await connects() === 'chrome_app', 'gone from that space: it connects again');
 
   await ask({ cmd: 'settings.set', settings: { chromeNativeHosts: false } });
   check(copies().length === 0 && await connects() === NONE, 'setting off: no connection, no copy');
@@ -158,6 +189,24 @@ try {
   check(await connects() === NONE && readFileSync(join(own, HOST + '.json'), 'utf8') === '{broken', 'also when it is broken');
 
   check((readFileSync(join(data, 'roar.log'), 'utf8').match(/org\.example\.broken\.json: not valid JSON/g) || []).length === 1, 'a broken manifest of an app is logged once');
+
+  // As people run it: Roar's own pages are closed to agents, but for the one that carries their messages.
+  await ask({ cmd: 'space.agents', id: space, on: true });
+  rmSync(join(own, HOST + '.json'));
+  await sleep(3000); await r.stop();
+  const plain = await launch({ bin, data, args: ['--load-extension=' + dir], env: { HOME: home, ROAR_UI_CDP: '0' } });
+  try {
+    r.port = plain.port;
+    const b = await until(() => agent().catch(() => null), 30000);
+    const bridge = await b.attach(await until(async () => (await b.targets()).find((t) => t.url.endsWith('/hint.html'))));
+    await until(() => b.run(bridge, 'typeof ask === "function" && document.readyState === "complete"'));
+    const say = (o) => b.run(bridge, `ask(${JSON.stringify(o)}).then((x) => 'done ' + JSON.stringify(x), (e) => 'refused ' + (e?.message ?? e))`);
+    const answers = [await say({ cmd: 'extensions.native', id: ext, on: true }), await say({ cmd: 'space.agents', id: space, on: false }), await say({ cmd: 'settings.set', settings: { nativeAllowed: ext } })];
+    check(answers.every((x) => typeof x === 'string' && x.startsWith('refused')), `an agent can't allow the extension itself (${answers})`);
+    const s2 = await b.attach(await b.send('Target.createTarget', { url: `chrome-extension://${ext}/options.html` }));
+    await sleep(1000);
+    check(await b.run(s2, SEND(HOST)) === NONE && copies().length === 0, 'and gets no app through its page');
+  } finally { await plain.stop(); }
   check(chromeFiles() === chromeBefore, "Chrome's folder is unchanged");
 } catch (e) { check(false, 'test run: ' + e.stack); } finally {
   for (const w of socks) try { w.close(); } catch {}

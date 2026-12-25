@@ -702,6 +702,8 @@ class Controller {
   std::set<std::string> native_ids_, native_skipped_;         // Extensions that can or could connect in this run; logged files.
   bool native_any_ = false, native_soon_ = false;
   std::string native_state_;
+  std::set<std::string> native_may_;  // Extensions the last sync let connect through a copy.
+  std::map<int, std::pair<std::string, std::map<std::string, std::string>>> native_saved_;  // Space not open yet -> its files' stamp, extensions.
   std::map<int, CefRefPtr<CefRegistration>> ext_watch_;
   std::map<std::string, std::string> SpaceExtensions(int space);
   std::string ExtensionName(const std::string& id);
