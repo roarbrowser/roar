@@ -51,7 +51,7 @@ port 9444) started on demand.
 
 ## Other browser tools
 
-Playwright MCP, Chrome DevTools MCP, browser-use and chrome-cdp-skill can drive Roar over CDP too. Tested setup, versions and limits: [roarbrowser.app/tools.html](https://roarbrowser.app/tools.html).
+Playwright MCP, Chrome DevTools MCP, browser-use, chrome-cdp-skill and browserclaw can drive Roar over CDP too. Tested setup, versions and limits: [roarbrowser.app/tools.html](https://roarbrowser.app/tools.html).
 
 ## Manual setup for more clients
 

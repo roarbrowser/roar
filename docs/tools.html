@@ -6,12 +6,12 @@
 <!-- GitHub Pages sends no response headers, so the policy lives in the page. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-roar-theme'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
 <title>Use Roar with other browser tools | Roar</title>
-<meta name="description" content="Tested setup for Playwright MCP, Chrome DevTools MCP, browser-use and chrome-cdp-skill with the Roar browser, with exact versions and known limits.">
+<meta name="description" content="Tested setup for Playwright MCP, Chrome DevTools MCP, browser-use, chrome-cdp-skill and browserclaw with the Roar browser, with exact versions and known limits.">
 <link rel="canonical" href="https://roarbrowser.app/tools.html">
 <meta property="og:title" content="Use Roar with other browser tools">
 <meta property="og:site_name" content="Roar">
 <meta property="og:type" content="website">
-<meta property="og:description" content="Tested setup for Playwright MCP, Chrome DevTools MCP, browser-use and chrome-cdp-skill, with exact versions and known limits.">
+<meta property="og:description" content="Tested setup for Playwright MCP, Chrome DevTools MCP, browser-use, chrome-cdp-skill and browserclaw, with exact versions and known limits.">
 <meta property="og:image" content="https://roarbrowser.app/media/roar-social.png">
 <meta property="og:url" content="https://roarbrowser.app/tools.html">
 <link rel="icon" href="media/lion.svg" type="image/svg+xml">
@@ -113,6 +113,36 @@ rm -f "$CDP_PORT_FILE"
 scripts/cdp.mjs list</code></pre>
     <p class="note"><strong>Worked:</strong> <code>list</code>, <code>open</code>, <code>snap</code>, <code>eval</code>, <code>click</code>, <code>nav</code>, <code>evalraw</code> and <code>stop</code>.</p>
     <p class="note"><strong>Limits:</strong> the file holds the token, so treat it like a password. Make it again after Roar restarts. Use <code>open</code> for a tab of its own.</p>
+  </div>
+</section>
+
+<section aria-labelledby="bc-h">
+  <div class="wrap">
+    <h2 id="bc-h">browserclaw <span class="time">0.23.5</span></h2>
+    <p><a href="https://github.com/idan-rubin/browserclaw">browserclaw</a> is an independent project, a library for Node. Install it with <code>npm install browserclaw@0.23.5</code>, then save this as <code>roar.mjs</code> in the same folder and run <code>node roar.mjs</code>:</p>
+    <pre><code>import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { BrowserClaw } from 'browserclaw';
+
+const file = `${homedir()}/Library/Application Support/Roar/cdp-token`;
+const token = readFileSync(file, 'utf8').trim();
+const browser = await BrowserClaw.connect(`http://127.0.0.1:9222?roar_token=${token}`, {
+  ssrfPolicy: {
+    allowedHostnames: ['127.0.0.1'],
+    hostnameAllowlist: ['127.0.0.1', 'example.com'],
+  },
+});
+const page = await browser.open('https://example.com');
+try {
+  console.log((await page.snapshot()).snapshot);
+} finally {
+  await browser.close(page.id);
+  await browser.stop();
+}</code></pre>
+    <p>With <code>connect()</code>, browserclaw opens no site by name until you list it. List only the sites you need in <code>hostnameAllowlist</code>. A link to any other site is refused.</p>
+    <p class="note"><strong>Worked:</strong> connect, list tabs, open a listed site, snapshot, type, click, read, close its own page. Roar and its other tabs stay open after <code>stop()</code>.</p>
+    <p class="note"><strong>Limits:</strong> once you set a list, <code>127.0.0.1</code> must be in both places, because browserclaw checks the address of Roar too. This also lets it open other pages served on your own Mac at <code>127.0.0.1</code>. <code>localhost</code> and the rest of your network stay blocked. The token is part of the address, so never print or log it.</p>
+    <p class="note"><strong>Not tested:</strong> signed-in sites, sites that load files from other hosts, downloads, uploads.</p>
   </div>
 </section>
 
