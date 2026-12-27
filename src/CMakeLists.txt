@@ -17,6 +17,7 @@ set(ROAR_SRCS
   ext_copy.h
   ext_paths.h
   native_hosts.h
+  pid_alive.h
   ascii_lower.h
   link_clean.cc link_clean.h
   site_forget.h

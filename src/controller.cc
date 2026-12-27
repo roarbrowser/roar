@@ -16,6 +16,7 @@
 #include "ext_window_shim.h"
 #endif
 #include "key_passthrough.h"
+#include "pid_alive.h"
 #include "github_query.h"
 #include "install_ping.h"
 #include "link_clean.h"
@@ -1422,7 +1423,10 @@ static bool PidGone(int pid) {
   if (proc) CloseHandle(proc);
   return dead;
 #else
-  return pid > 1 && kill(pid, 0) != 0 && errno == ESRCH;
+  // Not just kill(2): an agent whose MCP server runs in a container reports a pid
+  // from its own namespace, which says ESRCH here while it is very much alive
+  // (src/pid_alive.h, card t_d02c7580).
+  return pid > 1 && !roar::PidAlive(pid);
 #endif
 }
 
