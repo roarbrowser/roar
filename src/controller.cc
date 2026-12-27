@@ -1492,6 +1492,12 @@ void Controller::Start() {
   HMODULE lib = GetModuleHandleW(L"libcef.dll");
   auto sym = [lib](const char* name) { return lib ? reinterpret_cast<void*>(GetProcAddress(lib, name)) : nullptr; };
   {
+#elif defined(__linux__)
+  // Linux links libcef.so into the executable, so RTLD_DEFAULT sees its exports. Stock CEF
+  // carries none of Roar's patched symbols: every sym below comes back null and the CDP runs
+  // untoken-gated and unfiltered, as it does on Windows (docs/linux-port.md).
+  auto sym = [](const char* name) { return dlsym(RTLD_DEFAULT, name); };
+  {
 #else
   for (uint32_t i = 0; i < _dyld_image_count(); ++i) {
     if (!strstr(_dyld_get_image_name(i), "/Chromium Embedded Framework")) continue;
@@ -1523,8 +1529,8 @@ void Controller::Start() {
     } else LOG(WARNING) << "CEF lacks roar_set_devtools_worker_filter: agents off won't hide extension workers";
     // CDP HTTP and WebSocket clients must present this launch's token (scripts/cef-patches).
     if (auto set = reinterpret_cast<void (*)(const char*)>(sym("roar_set_devtools_token"))) set(cdp_token_.c_str());
-#ifndef _WIN32
-    break;
+#ifdef __APPLE__
+    break;  // Only the first image named "Chromium Embedded Framework" carries the hooks.
 #endif
   }
   // <data>/cdp-token (0600, AtomicWrite): roar-mcp reads it for CDP and agent.hello.

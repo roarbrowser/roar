@@ -48,13 +48,17 @@ void WriteJson(const std::string& dir, const std::string& name, CefRefPtr<CefDic
   WriteIfChanged(dir + "/" + name, CefWriteJSON(root, JSON_WRITER_DEFAULT).ToString());
 }
 
-// The main instance's data dir: ~/Library/Application Support/Roar, %APPDATA%/Roar on Windows.
+// The main instance's data dir: ~/Library/Application Support/Roar on macOS, %APPDATA%/Roar on
+// Windows, $XDG_DATA_HOME/Roar (or ~/.local/share/Roar) on Linux.
 std::string MainDir() {
 #ifdef _WIN32
   const char* a = std::getenv("APPDATA");
   return std::string(a ? a : "") + "/Roar";
-#else
+#elif defined(__APPLE__)
   return Home() + "/Library/Application Support/Roar";
+#else
+  const char* xdg = std::getenv("XDG_DATA_HOME");
+  return std::string(xdg && *xdg ? xdg : Home() + "/.local/share") + "/Roar";
 #endif
 }
 
