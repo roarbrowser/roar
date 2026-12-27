@@ -10,7 +10,12 @@ service has no counterpart.
 ```sh
 sudo apt install cmake ninja-build g++ libx11-dev libssl-dev libsqlite3-dev   # + xvfb to run it
 scripts/build-linux.sh          # fetches the pinned CEF into third_party/cef-linux, builds build/src/Roar
+cd mcp && bun install           # roar-mcp.mjs imports the PATCHED chrome-devtools-mcp
 ```
+
+`mcp/node_modules` needs **bun**, not npm: `package.json` carries a `patchedDependencies`
+entry (bun.lock too) that adds Roar's `roarDomains.js` to chrome-devtools-mcp, and npm
+ignores it, leaving roar-mcp.mjs with a missing import.
 
 `scripts/fetch-cef-linux.sh` pins the same CEF release the Mac and Windows ports use
 (158.0.7 / Chromium 158.0.8127.108, `linux64_minimal`). The data dir is
@@ -41,7 +46,9 @@ Restart=always
 CDP listens on 127.0.0.1:9222 (Chromium's devtools server binds loopback only), with the
 port in `<data>/cdp-port` and the launch token in `<data>/cdp-token` as everywhere else.
 Agents in containers reach it through whatever bridges the host loopback (socat on the
-docker gateway on eoao).
+docker gateways on eoao, port 19222): point `ROAR_MCP_CDP_HOST` at the gateway IP, not at
+`host.docker.internal` — CDP echoes the Host header into the ws:// URLs it hands clients
+and rejects a hostname there, so an IP keeps them usable inside the container.
 
 ## What the stock CEF does not have
 

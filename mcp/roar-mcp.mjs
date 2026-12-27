@@ -66,7 +66,9 @@ let HEADLESS = false;  // The mode this process connected in (pickPort).
 const cdpToken = () => { try { return readFileSync(join(dataDir, 'cdp-token'), 'utf8').trim(); } catch { return ''; } };
 const cdpHeaders = () => ({ 'X-Roar-Token': cdpToken() });
 // Where Roar's CDP listens as seen from this process: 127.0.0.1 by default. An agent running
-// in a container points it at the host (ROAR_MCP_CDP_HOST=host.docker.internal).
+// in a container points it at the host's docker gateway IP (ROAR_MCP_CDP_HOST=172.17.0.1):
+// CDP answers /json with the Host header it received, and it rejects a hostname there, so an
+// IP keeps the ws:// URLs it hands clients reachable from inside the container.
 const CDP_HOST = process.env.ROAR_MCP_CDP_HOST || '127.0.0.1';
 const get = async (port, path) => {
   try { const r = await fetch(`http://${CDP_HOST}:${port}${path}`, { signal: AbortSignal.timeout(2000), headers: cdpHeaders() }); return r.ok ? await r.text() : null; }
