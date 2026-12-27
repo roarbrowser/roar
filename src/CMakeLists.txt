@@ -30,6 +30,12 @@ if(OS_WINDOWS)
   return()
 endif()
 
+# Linux: one Roar executable, no app bundle or helpers (src/linux/CMakeLists.txt).
+if(OS_LINUX)
+  include("${CMAKE_CURRENT_SOURCE_DIR}/linux/CMakeLists.txt")
+  return()
+endif()
+
 list(APPEND ROAR_SRCS mac/main.mm mac/platform.mm mac/scripting.mm)
 set(ROAR_HELPER_SRCS ${ROAR_SHARED_SRCS} mac/helper_main.cc)
 

@@ -38,11 +38,14 @@ if (mode === 'uninstall-agents') { const { uninstallAgents } = await import('./u
 // Contents/Resources/roar-mcp -> Roar.app
 // macOS: Roar.app (roar-mcp sits in Contents/Resources). Windows: the folder holding Roar.exe and roar-mcp.exe.
 const WIN = process.platform === 'win32';
+const LINUX = process.platform === 'linux';
 const HOME = process.env.HOME || homedir();
 const APP = process.env.ROAR_APP || (WIN ? dirname(process.execPath) : join(dirname(process.execPath), '..', '..'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Roar's data dir; pickPort moves it to the headless Roar's when that is the one used.
-let dataDir = process.env.ROAR_DATA_DIR || (WIN ? join(process.env.APPDATA || join(HOME, 'AppData', 'Roaming'), 'Roar') : join(HOME, 'Library/Application Support/Roar'));
+let dataDir = process.env.ROAR_DATA_DIR || (WIN ? join(process.env.APPDATA || join(HOME, 'AppData', 'Roaming'), 'Roar')
+  : LINUX ? join(process.env.XDG_DATA_HOME || join(HOME, '.local', 'share'), 'Roar')
+  : join(HOME, 'Library/Application Support/Roar'));
 // The person's Roar, whose Settings > Agents > Where agents browse (agentHeadless) decides which Roar agents get.
 const MAIN_DATA = dataDir;
 // Read again whenever state.json changes, so flipping the setting moves a live session (refresh() below).
@@ -62,8 +65,13 @@ let HEADLESS = false;  // The mode this process connected in (pickPort).
 // This Roar launch's CDP token (<data>/cdp-token, 0600): its CDP port refuses clients without it.
 const cdpToken = () => { try { return readFileSync(join(dataDir, 'cdp-token'), 'utf8').trim(); } catch { return ''; } };
 const cdpHeaders = () => ({ 'X-Roar-Token': cdpToken() });
+// Where Roar's CDP listens as seen from this process: 127.0.0.1 by default. An agent running
+// in a container points it at the host's docker gateway IP (ROAR_MCP_CDP_HOST=172.17.0.1):
+// CDP answers /json with the Host header it received, and it rejects a hostname there, so an
+// IP keeps the ws:// URLs it hands clients reachable from inside the container.
+const CDP_HOST = process.env.ROAR_MCP_CDP_HOST || '127.0.0.1';
 const get = async (port, path) => {
-  try { const r = await fetch(`http://127.0.0.1:${port}${path}`, { signal: AbortSignal.timeout(2000), headers: cdpHeaders() }); return r.ok ? await r.text() : null; }
+  try { const r = await fetch(`http://${CDP_HOST}:${port}${path}`, { signal: AbortSignal.timeout(2000), headers: cdpHeaders() }); return r.ok ? await r.text() : null; }
   catch { return null; }
 };
 const up = async (port) => (await get(port, '/json/version')) !== null;
@@ -79,7 +87,7 @@ async function pickPort() {
   const hlPort = process.env.ROAR_MCP_HEADLESS_PORT || '9444', hlDir = process.env.ROAR_MCP_HEADLESS_DIR || join(HOME, '.roar-headless');
   const port = fixed || (headless ? hlPort : (/^\d+$/.test(written) ? written : '9222'));
   if (!fixed && headless) dataDir = hlDir;
-  const bin = WIN ? join(APP, 'Roar.exe') : join(APP, 'Contents/MacOS/Roar');
+  const bin = WIN ? join(APP, 'Roar.exe') : LINUX ? (process.env.ROAR_BIN || join(APP, 'Roar')) : join(APP, 'Contents/MacOS/Roar');
   if (!fixed && headless && !(await up(port))) {
     const data = hlDir;
     mkdirSync(data, { recursive: true });
@@ -92,7 +100,7 @@ async function pickPort() {
     let running = true;
     if (WIN) running = false;  // A running Roar would already answer on its port.
     else try { execFileSync('pgrep', ['-f', `${bin}$`], { stdio: 'ignore' }); } catch { running = false; }
-    if (!running && existsSync(bin)) WIN ? spawn(bin, [], { stdio: 'ignore', detached: true }).unref() : spawn('open', ['-g', '-a', APP, '--args', '--background'], { stdio: 'ignore' });
+    if (!running && existsSync(bin)) WIN || LINUX ? spawn(bin, [], { stdio: 'ignore', detached: true }).unref() : spawn('open', ['-g', '-a', APP, '--args', '--background'], { stdio: 'ignore' });
     await waitFor(() => up(port));
   }
   if (!(await up(port))) {
@@ -254,7 +262,7 @@ async function bridgeAsk(payload, timeoutMs) {
     TOKEN = await tokenP;
     payload = { ...payload, token: TOKEN };
   }
-  const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(2000), headers: cdpHeaders() })).json();
+  const targets = await (await fetch(`http://${CDP_HOST}:${port}/json/list`, { signal: AbortSignal.timeout(2000), headers: cdpHeaders() })).json();
   const sidebar = targets.find((t) => t.url.startsWith('roar://ui/hint.html'));
   if (!sidebar) throw new Error('Roar is not reachable on port ' + port);
   const ws = new WebSocket(sidebar.webSocketDebuggerUrl, { headers: cdpHeaders() });
@@ -437,7 +445,7 @@ const args = process.argv.slice(2);
 const modules = compiled ? join(dirname(process.execPath), 'roar-mcp-modules') : join(import.meta.dirname, 'node_modules');
 // The browser's WebSocket with Roar's token: --browserUrl can't send it. A new Roar launch changes both, so refresh() below.
 const launchToken = cdpToken();
-const browserWs = JSON.parse(await get(port, '/json/version') || '{}').webSocketDebuggerUrl || `ws://127.0.0.1:${port}/devtools/browser`;
+const browserWs = JSON.parse(await get(port, '/json/version') || '{}').webSocketDebuggerUrl || `ws://${CDP_HOST}:${port}/devtools/browser`;
 // In a 0600 config file, not argv, which every local user can read with ps.
 const cdpConfig = join(dataDir, 'agent-mcp', `${process.pid}.cdp.json`);
 try {

@@ -30,6 +30,7 @@
 #include <cerrno>
 #include <cmath>
 #include <cstdlib>
+#include <chrono>
 #include <cstring>
 #include <ctime>
 #ifdef _WIN32
@@ -44,7 +45,9 @@
 #include <io.h>
 #else
 #include <dlfcn.h>
+#ifdef __APPLE__
 #include <mach-o/dyld.h>
+#endif
 #endif
 #include <filesystem>
 #include <climits>
@@ -55,7 +58,9 @@
 #include <set>
 #ifndef _WIN32
 #include <signal.h>
+#ifdef __APPLE__
 #include <sys/sysctl.h>
+#endif
 #include <unistd.h>
 #endif
 
@@ -1492,6 +1497,12 @@ void Controller::Start() {
   HMODULE lib = GetModuleHandleW(L"libcef.dll");
   auto sym = [lib](const char* name) { return lib ? reinterpret_cast<void*>(GetProcAddress(lib, name)) : nullptr; };
   {
+#elif defined(__linux__)
+  // Linux links libcef.so into the executable, so RTLD_DEFAULT sees its exports. Stock CEF
+  // carries none of Roar's patched symbols: every sym below comes back null and the CDP runs
+  // untoken-gated and unfiltered, as it does on Windows (docs/linux-port.md).
+  auto sym = [](const char* name) { return dlsym(RTLD_DEFAULT, name); };
+  {
 #else
   for (uint32_t i = 0; i < _dyld_image_count(); ++i) {
     if (!strstr(_dyld_get_image_name(i), "/Chromium Embedded Framework")) continue;
@@ -1523,8 +1534,8 @@ void Controller::Start() {
     } else LOG(WARNING) << "CEF lacks roar_set_devtools_worker_filter: agents off won't hide extension workers";
     // CDP HTTP and WebSocket clients must present this launch's token (scripts/cef-patches).
     if (auto set = reinterpret_cast<void (*)(const char*)>(sym("roar_set_devtools_token"))) set(cdp_token_.c_str());
-#ifndef _WIN32
-    break;
+#ifdef __APPLE__
+    break;  // Only the first image named "Chromium Embedded Framework" carries the hooks.
 #endif
   }
   // <data>/cdp-token (0600, AtomicWrite): roar-mcp reads it for CDP and agent.hello.
@@ -4220,7 +4231,8 @@ std::string AgentMdList() {
     d->SetInt("size", static_cast<int>(e.file_size(ec2)));
     d->SetDouble("mtime", static_cast<double>(std::chrono::duration_cast<std::chrono::seconds>(
         e.last_write_time(ec2).time_since_epoch()).count()));
-#ifndef _WIN32  // Created/opened times: macOS stat fields only.
+#ifdef __APPLE__  // Created/opened times: macOS stat fields only (Linux has st_birthtim behind
+                  // _POSIX_C_SOURCE, but the agent file list only ever showed them on a Mac).
     struct stat st;
     if (stat(e.path().c_str(), &st) == 0) {
       d->SetDouble("ctime", static_cast<double>(st.st_birthtimespec.tv_sec));
@@ -4340,6 +4352,29 @@ void Controller::ClaudeAlert(CefRefPtr<CefDictionaryValue> d) {
 static long long ProcStartMs(int pid) {
 #ifdef _WIN32
   return 0;  // shortcut: no start time on Windows yet, so transcripts aren't linked by start time; port with GetProcessTimes.
+#elif defined(__linux__)
+  // /proc/<pid>/stat field 22 is the start time in clock ticks since boot; /proc/uptime and
+  // sysconf(_SC_CLK_TCK) turn that into ms since the epoch, the unit the macOS branch returns.
+  if (pid <= 1) return 0;
+  std::ifstream stat_file("/proc/" + std::to_string(pid) + "/stat");
+  std::string line((std::istreambuf_iterator<char>(stat_file)), {});
+  size_t close = line.rfind(')');  // field 2 (comm) may hold spaces and parens; count from there.
+  if (close == std::string::npos) return 0;
+  std::istringstream fields(line.substr(close + 1));
+  std::string tok;
+  long long starttime = 0;
+  for (int i = 0; fields >> tok; ++i)
+    if (i == 19) {  // field 22: state is field 3, so index 19 after the comm.
+      starttime = strtoll(tok.c_str(), nullptr, 10);
+      break;
+    }
+  std::ifstream uptime_file("/proc/uptime");
+  double uptime = 0;
+  long ticks = sysconf(_SC_CLK_TCK);
+  if (!(uptime_file >> uptime) || starttime <= 0 || ticks <= 0) return 0;
+  long long now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                         std::chrono::system_clock::now().time_since_epoch()).count();
+  return now_ms - static_cast<long long>(uptime * 1000) + starttime * 1000 / ticks;
 #else
   int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, pid};
   struct kinfo_proc info = {};
@@ -5040,7 +5075,10 @@ void Controller::RunCommand(const std::string& id) {
   else if (id == "newInstance") platform::LaunchInstance();
   else if (id == "newWindow") NewWindow();
   else if (id == "closeWindow") { if (win_->shell) win_->shell->Close(); }
-  else if (id == "updateChromium") platform::UpdateChromium(win_->shell ? win_->shell->GetWindowHandle() : nullptr);
+  else if (id == "updateChromium") {
+    platform::WindowHandle handle = win_->shell ? win_->shell->GetWindowHandle() : platform::WindowHandle(0);
+    platform::UpdateChromium(handle);
+  }
   else if (id == "checkUpdates") platform::CheckForUpdates();
   else if (id == "diagnostics") platform::SendDiagnostics();
   else if (id == "sidebar") ToggleSidebar();
@@ -5521,7 +5559,7 @@ bool Controller::OnBeforeDownload(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDo
   std::string host;
   if (CefParseURL(url, parts)) host = CefString(&parts.host).ToString();
   // The shell, not the tab: a sheet on the frameless tab child window never shows.
-  void* window = win_->shell ? win_->shell->GetWindowHandle() : nullptr;
+  platform::WindowHandle window = win_->shell ? win_->shell->GetWindowHandle() : platform::WindowHandle(0);
   platform::ConfirmDownload(window, name, host, [this, start, item_id, url](bool allow) {
     if (allow) start();
     else denied_downloads_.insert({item_id, url});
@@ -8599,7 +8637,7 @@ bool Controller::PageTakesKey(CefRefPtr<CefBrowser> browser, int key, bool cmd, 
 }
 
 // |time| is the event the menu is matching, never NSApp.currentEvent, which can already be a later event.
-bool Controller::OnMenuKey(void* window, int key, int native_key, double time) {
+bool Controller::OnMenuKey(platform::WindowHandle window, int key, int native_key, double time) {
   CefRefPtr<CefBrowser> browser;
   for (const auto& t : tabs_)
     if (t.window && t.view && platform::SameWindow(t.window->GetWindowHandle(), window)) browser = t.view->GetBrowser();
@@ -8837,7 +8875,8 @@ void Controller::MaybeQuit() {
 
 void Controller::OpenExternal(const std::string& url) {
   // The shell, not the tab: a sheet on the frameless tab child window never shows.
-  if (!platform::OpenInApp(win_->shell ? win_->shell->GetWindowHandle() : nullptr, url))
+  platform::WindowHandle handle = win_->shell ? win_->shell->GetWindowHandle() : platform::WindowHandle(0);
+  if (!platform::OpenInApp(handle, url))
     ShowHint("No app can open this link");
 }
 
