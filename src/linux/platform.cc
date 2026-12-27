@@ -724,7 +724,8 @@ bool MoveToTrash(const std::string& path) {
   fs::path dest = files / p.filename();
   for (int i = 1; fs::exists(dest, ec); ++i)
     dest = files / (p.stem().string() + " (" + std::to_string(i) + ")" + p.extension().string());
-  if (!fs::rename(p, dest, ec)) {
+  fs::rename(p, dest, ec);
+  if (ec) {  // A cross-device move: copy, then remove the original.
     fs::copy(p, dest, fs::copy_options::recursive | fs::copy_options::skip_existing, ec);
     if (ec) return false;
     fs::remove_all(p, ec);
@@ -939,6 +940,13 @@ struct Stream {
 };
 std::map<int, Stream*> g_streams;
 
+// Stateless trampolines for base::BindOnce (it takes no capturing lambdas): the UI-thread
+// callbacks SpawnStream's reader threads fire.
+void RunOut(const std::function<void(const std::string&)>& cb, std::string chunk) { cb(chunk); }
+void RunExit(const std::function<void(int, const std::string&)>& cb, int code, std::string err) {
+  cb(code, err);
+}
+
 int SpawnStream(const std::string& exe, const std::vector<std::string>& args, const std::string& cwd,
                 const std::string& path, const std::string& input, int timeout_s,
                 std::function<void(const std::string& chunk)> on_out,
@@ -981,7 +989,7 @@ int SpawnStream(const std::string& exe, const std::vector<std::string>& args, co
     ssize_t n;
     while ((n = read(out_fd[0], buf, sizeof buf)) > 0) {
       std::string chunk(buf, n);
-      OnUi(base::BindOnce([on_out, chunk] { on_out(chunk); }));
+      OnUi(base::BindOnce(&RunOut, on_out, chunk));
     }
     close(out_fd[0]);
   }).detach();
@@ -1004,8 +1012,7 @@ int SpawnStream(const std::string& exe, const std::vector<std::string>& args, co
       delete it->second;
       g_streams.erase(it);
     }
-    OnUi(base::BindOnce(
-        [on_exit, code, err](void) { on_exit(code, err); }));
+    OnUi(base::BindOnce(&RunExit, on_exit, code, err));
   }).detach();
   return pid;
 }
