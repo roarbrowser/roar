@@ -9,7 +9,7 @@ service has no counterpart.
 
 ```sh
 sudo apt install cmake ninja-build g++ libx11-dev libssl-dev libsqlite3-dev   # + xvfb to run it
-scripts/build-linux.sh          # fetches the pinned CEF into third_party/cef-linux, builds build/src/Roar
+scripts/build-linux.sh          # fetches the pinned CEF into third_party/cef-linux, builds build/src/Release/Roar
 cd mcp && bun install           # roar-mcp.mjs imports the PATCHED chrome-devtools-mcp
 ```
 
@@ -39,9 +39,25 @@ Restart=always
 Environment=DISPLAY=:99
 After=roar-xvfb.service
 BindsTo=roar-xvfb.service
-ExecStart=/path/to/build/src/Roar
+ExecStart=/path/to/build/src/Release/Roar --disable-gpu
 Restart=always
 ```
+
+`--disable-gpu` matters on a GPU-less host: the GPU process stack-smashes under Xvfb with
+this CEF/glibc combination ("GPU process isn't usable. Goodbye."), and the flag silences it
+with no visible loss (a Roar with no desktop has nothing to accelerate anyway).
+
+Two startup traps found on eoao, both fixed in the tree:
+
+- The build's RPATH starts with `.` (the working directory), and libcef's asset-path
+  override (`OverrideAssetPath`, a dladdr of libcef.so) points `DIR_ASSETS` at whichever
+  libcef.so the loader picked. A service started in `/` loaded libcef from the CEF build
+  tree, whose `Release/` has no `icudtl.dat`, so `InitializeICU` trapped. `src/linux/
+  CMakeLists.txt` now pins `BUILD_RPATH`/`INSTALL_RPATH` to `$ORIGIN`, where the build
+  copies libcef.so next to `icudtl.dat` and the `.pak` files.
+- `main.cc` pins `CefSettings.resources_dir_path` to the executable's directory for the
+  same reason (it is a no-op with the stock CDN CEF, which overrides the asset path from
+  dladdr anyway, but it keeps the setting honest if a patched CEF lands).
 
 CDP listens on 127.0.0.1:9222 (Chromium's devtools server binds loopback only), with the
 port in `<data>/cdp-port` and the launch token in `<data>/cdp-token` as everywhere else.
