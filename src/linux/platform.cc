@@ -498,7 +498,7 @@ bool SameWindow(WindowHandle a, WindowHandle b) { return a && W(a) == W(b); }
 double KeyEventTime(const void*) { return 0; }
 
 void PostTestKey(WindowHandle, char, int, int, bool, bool, bool) {}
-std::string TestWindowState(void*) { return "0 0 -"; }
+std::string TestWindowState(WindowHandle) { return "0 0 -"; }
 std::string TestLiveObjects(int) { return ""; }
 
 double Uptime() {
@@ -541,7 +541,7 @@ void SetSplitDivider(WindowHandle window, int x, int y, int w, int h, bool stack
                      std::function<void(int step)> on_key, std::function<void()> on_drag_end) {}
 
 // TODO(linux): the split-pane ‹ › buttons are a native macOS panel; ⌘[ ⌘] still work.
-void SetPaneNav(void*, bool, std::function<void(bool)>) {}
+void SetPaneNav(WindowHandle, bool, std::function<void(bool)>) {}
 
 // TODO(linux): no agent frame on Linux yet (macOS draws a capture-hidden ring).
 void SetDrivenFrame(WindowHandle, bool) {}
