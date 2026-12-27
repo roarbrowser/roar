@@ -11,11 +11,12 @@ if(WIN32)
 else()
   set(PROJECT_ARCH "arm64" CACHE STRING "arm64 or x86_64")
 endif()
-set(CEF_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/cef" CACHE PATH "CEF binary distribution")
 # The Linux port takes the stock CDN CEF (like the Windows port), fetched into its own folder
 # by scripts/fetch-cef-linux.sh; a Mac builds its own codec CEF into third_party/cef.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   set(CEF_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/cef-linux" CACHE PATH "CEF binary distribution")
+else()
+  set(CEF_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/cef" CACHE PATH "CEF binary distribution")
 endif()
 set(CMAKE_OSX_ARCHITECTURES "${PROJECT_ARCH}")
 list(APPEND CMAKE_MODULE_PATH "${CEF_ROOT}/cmake")
