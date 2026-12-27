@@ -18,6 +18,7 @@
 #include "notify_prefs.h"
 #include "hermes_server.h"
 #include "hermit_server.h"
+#include "platform.h"
 #include "state.h"
 #include <memory>
 #include <functional>
@@ -345,7 +346,7 @@ class Controller {
   bool OnKey(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event, double os_time = 0);
   // A menu key equivalent (⌘Q, ⌘H, ⌘M) typed in |window|: true when a page there takes it (key_passthrough.h),
   // so the menu item must not act. Hands the key to the page unless OnKey already let this event through.
-  bool OnMenuKey(void* window, int key, int native_key, double time);
+  bool OnMenuKey(platform::WindowHandle window, int key, int native_key, double time);
   bool OnGesture(CefRefPtr<CefBrowserView> view, cef_gesture_command_t command);
   void CancelChat(int browser_id, int64_t query_id);
   bool HandleQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int64_t query_id,

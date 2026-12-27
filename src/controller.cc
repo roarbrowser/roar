@@ -4231,7 +4231,8 @@ std::string AgentMdList() {
     d->SetInt("size", static_cast<int>(e.file_size(ec2)));
     d->SetDouble("mtime", static_cast<double>(std::chrono::duration_cast<std::chrono::seconds>(
         e.last_write_time(ec2).time_since_epoch()).count()));
-#ifndef _WIN32  // Created/opened times: macOS stat fields only.
+#ifdef __APPLE__  // Created/opened times: macOS stat fields only (Linux has st_birthtim behind
+                  // _POSIX_C_SOURCE, but the agent file list only ever showed them on a Mac).
     struct stat st;
     if (stat(e.path().c_str(), &st) == 0) {
       d->SetDouble("ctime", static_cast<double>(st.st_birthtimespec.tv_sec));
@@ -5074,7 +5075,10 @@ void Controller::RunCommand(const std::string& id) {
   else if (id == "newInstance") platform::LaunchInstance();
   else if (id == "newWindow") NewWindow();
   else if (id == "closeWindow") { if (win_->shell) win_->shell->Close(); }
-  else if (id == "updateChromium") platform::UpdateChromium(win_->shell ? win_->shell->GetWindowHandle() : nullptr);
+  else if (id == "updateChromium") {
+    platform::WindowHandle handle = win_->shell ? win_->shell->GetWindowHandle() : platform::WindowHandle(0);
+    platform::UpdateChromium(handle);
+  }
   else if (id == "checkUpdates") platform::CheckForUpdates();
   else if (id == "diagnostics") platform::SendDiagnostics();
   else if (id == "sidebar") ToggleSidebar();
@@ -5555,7 +5559,7 @@ bool Controller::OnBeforeDownload(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDo
   std::string host;
   if (CefParseURL(url, parts)) host = CefString(&parts.host).ToString();
   // The shell, not the tab: a sheet on the frameless tab child window never shows.
-  void* window = win_->shell ? win_->shell->GetWindowHandle() : nullptr;
+  platform::WindowHandle window = win_->shell ? win_->shell->GetWindowHandle() : platform::WindowHandle(0);
   platform::ConfirmDownload(window, name, host, [this, start, item_id, url](bool allow) {
     if (allow) start();
     else denied_downloads_.insert({item_id, url});
@@ -8633,7 +8637,7 @@ bool Controller::PageTakesKey(CefRefPtr<CefBrowser> browser, int key, bool cmd, 
 }
 
 // |time| is the event the menu is matching, never NSApp.currentEvent, which can already be a later event.
-bool Controller::OnMenuKey(void* window, int key, int native_key, double time) {
+bool Controller::OnMenuKey(platform::WindowHandle window, int key, int native_key, double time) {
   CefRefPtr<CefBrowser> browser;
   for (const auto& t : tabs_)
     if (t.window && t.view && platform::SameWindow(t.window->GetWindowHandle(), window)) browser = t.view->GetBrowser();
@@ -8871,7 +8875,8 @@ void Controller::MaybeQuit() {
 
 void Controller::OpenExternal(const std::string& url) {
   // The shell, not the tab: a sheet on the frameless tab child window never shows.
-  if (!platform::OpenInApp(win_->shell ? win_->shell->GetWindowHandle() : nullptr, url))
+  platform::WindowHandle handle = win_->shell ? win_->shell->GetWindowHandle() : platform::WindowHandle(0);
+  if (!platform::OpenInApp(handle, url))
     ShowHint("No app can open this link");
 }
 
