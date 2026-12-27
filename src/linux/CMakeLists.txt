@@ -15,6 +15,12 @@ ADD_LOGICAL_TARGET("libcef_lib" "${CEF_LIB_DEBUG}" "${CEF_LIB_RELEASE}")
 
 add_executable(${CEF_TARGET} ${ROAR_SRCS})
 SET_EXECUTABLE_TARGET_PROPERTIES(${CEF_TARGET})
+# CEF's build RPATH starts with `.` (the working directory), and libcef's asset-path override
+# (resource_util.cc OverrideAssetPath, dladdr of libcef.so) points DIR_ASSETS at whichever
+# libcef.so the loader picked: from a service started in /, that is the CEF build tree, whose
+# Release/ has no icudtl.dat. $ORIGIN pins the executable's own directory, where COPY_FILES
+# puts libcef.so, icudtl.dat and the .pak files together.
+set_target_properties(${CEF_TARGET} PROPERTIES BUILD_RPATH "$ORIGIN" INSTALL_RPATH "$ORIGIN")
 add_dependencies(${CEF_TARGET} libcef_dll_wrapper)
 # Update Chromium runs scripts/update-cef.sh from this checkout; releases don't carry the build machine's path.
 if(ROAR_RELEASE)
