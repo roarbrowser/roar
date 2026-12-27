@@ -82,6 +82,10 @@ int main(int argc, char** argv) {
     else if (name.rfind("Space-", 0) == 0) fs::remove_all(e.path() / "Sessions", ec);
   }
   CefString(&settings.root_cache_path) = data_dir;
+  // Resources (icudtl.dat, .pak files) live beside the executable, CEF's Linux layout. Set
+  // the path explicitly: Chromium's fallback probes the working directory, and a service
+  // started from / traps on the ICU data before the browser ever comes up.
+  CefString(&settings.resources_dir_path) = roar::platform::ResourcePath("");
   // roar.log: what Send Diagnostics attaches. One rotation keeps it small.
   if (fs::file_size(root / "roar.log", ec) > (2u << 20) && !ec)
     fs::rename(root / "roar.log", root / "roar.log.old", ec);
