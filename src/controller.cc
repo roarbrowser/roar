@@ -44,7 +44,9 @@
 #include <io.h>
 #else
 #include <dlfcn.h>
+#ifdef __APPLE__
 #include <mach-o/dyld.h>
+#endif
 #endif
 #include <filesystem>
 #include <climits>
