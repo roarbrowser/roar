@@ -30,6 +30,7 @@
 #include <cerrno>
 #include <cmath>
 #include <cstdlib>
+#include <chrono>
 #include <cstring>
 #include <ctime>
 #ifdef _WIN32
@@ -57,7 +58,9 @@
 #include <set>
 #ifndef _WIN32
 #include <signal.h>
+#ifdef __APPLE__
 #include <sys/sysctl.h>
+#endif
 #include <unistd.h>
 #endif
 
@@ -4348,6 +4351,29 @@ void Controller::ClaudeAlert(CefRefPtr<CefDictionaryValue> d) {
 static long long ProcStartMs(int pid) {
 #ifdef _WIN32
   return 0;  // shortcut: no start time on Windows yet, so transcripts aren't linked by start time; port with GetProcessTimes.
+#elif defined(__linux__)
+  // /proc/<pid>/stat field 22 is the start time in clock ticks since boot; /proc/uptime and
+  // sysconf(_SC_CLK_TCK) turn that into ms since the epoch, the unit the macOS branch returns.
+  if (pid <= 1) return 0;
+  std::ifstream stat_file("/proc/" + std::to_string(pid) + "/stat");
+  std::string line((std::istreambuf_iterator<char>(stat_file)), {});
+  size_t close = line.rfind(')');  // field 2 (comm) may hold spaces and parens; count from there.
+  if (close == std::string::npos) return 0;
+  std::istringstream fields(line.substr(close + 1));
+  std::string tok;
+  long long starttime = 0;
+  for (int i = 0; fields >> tok; ++i)
+    if (i == 19) {  // field 22: state is field 3, so index 19 after the comm.
+      starttime = strtoll(tok.c_str(), nullptr, 10);
+      break;
+    }
+  std::ifstream uptime_file("/proc/uptime");
+  double uptime = 0;
+  long ticks = sysconf(_SC_CLK_TCK);
+  if (!(uptime_file >> uptime) || starttime <= 0 || ticks <= 0) return 0;
+  long long now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                         std::chrono::system_clock::now().time_since_epoch()).count();
+  return now_ms - static_cast<long long>(uptime * 1000) + starttime * 1000 / ticks;
 #else
   int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, pid};
   struct kinfo_proc info = {};
