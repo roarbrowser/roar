@@ -151,17 +151,17 @@ Display* Dpy() {
   return dpy;
 }
 
-Window W(void* handle) { return static_cast<Window>(handle); }
+Window W(WindowHandle handle) { return static_cast<Window>(handle); }
 
 double NowMs() {
   return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
 // Every window StyleWindow has seen, so HideApp can unmap them without a window-manager query.
-std::vector<void*> g_windows;
+std::vector<WindowHandle> g_windows;
 
 // Hidden tab windows PaintHidden has mapped, with their paint deadline (ms since boot).
-std::map<void*, double> g_paint;
+std::map<WindowHandle, double> g_paint;
 bool g_paint_ticking = false;
 
 // The CLIPBOARD owner window CopyText created, and the text it serves.
@@ -422,17 +422,17 @@ void InstallStatusItem() {}
 void HideApp() {
   Display* dpy = Dpy();
   if (!dpy) return;
-  for (void* w : g_windows) XUnmapWindow(dpy, W(w));
+  for (WindowHandle w : g_windows) XUnmapWindow(dpy, W(w));
   XSync(dpy, False);
 }
 
 // The shell's Show sidebar button is a CefLabelButton (Controller::Start); nothing native here.
-void SetSidebarButton(void* window, bool visible) {}
+void SetSidebarButton(WindowHandle window, bool visible) {}
 
 // Tab windows stay top-level (the controller places them); attaching raises one above its
 // parent instead of macOS' child windows. Xlib has no owner stacking, and this usually runs
 // under Xvfb, where no window manager reorders anything anyway.
-void AttachChild(void* parent, void* child) {
+void AttachChild(WindowHandle parent, WindowHandle child) {
   g_paint.erase(child);  // AttachChild ends a PaintHidden.
   Display* dpy = Dpy();
   if (!dpy) return;
@@ -441,7 +441,7 @@ void AttachChild(void* parent, void* child) {
   XSync(dpy, False);
 }
 
-void DetachChild(void* parent, void* child) {
+void DetachChild(WindowHandle parent, WindowHandle child) {
   Display* dpy = Dpy();
   if (dpy) XUnmapWindow(dpy, W(child));
 }
@@ -450,10 +450,10 @@ void PaintTick() {
   g_paint_ticking = false;
   double now = NowMs();
   Display* dpy = Dpy();
-  std::vector<void*> expired;
+  std::vector<WindowHandle> expired;
   for (const auto& kv : g_paint)
     if (now >= kv.second) expired.push_back(kv.first);
-  for (void* w : expired) {
+  for (WindowHandle w : expired) {
     if (dpy) {
       XUnmapWindow(dpy, W(w));
       XMoveWindow(dpy, W(w), 0, 0);
@@ -463,7 +463,7 @@ void PaintTick() {
   if (!g_paint.empty()) CefPostDelayedTask(TID_UI, base::BindOnce(&PaintTick), 500);
 }
 
-void PaintHidden(void* window, int ms) {
+void PaintHidden(WindowHandle window, int ms) {
   Display* dpy = Dpy();
   if (!dpy) return;
   // Off the screen but mapped, so the page paints and CDP captures have a frame to copy; a
@@ -480,24 +480,24 @@ void PaintHidden(void* window, int ms) {
 }
 
 // Hides or shows a hidden tab's page view (Mac: ReleaseHiddenFrames keeps the focused view).
-void HidePage(void* window, bool hide) {}
+void HidePage(WindowHandle window, bool hide) {}
 
 // TODO(linux): a layered child holding the decoded JPEG (window previews).
-void AddBackdrop(void* parent, void* child, const std::string& jpeg) {}
-void ClearBackdrop(void* parent) {}
+void AddBackdrop(WindowHandle parent, WindowHandle child, const std::string& jpeg) {}
+void ClearBackdrop(WindowHandle parent) {}
 
 // No app icon or rounded corners without a desktop theme; the window is remembered for HideApp.
-void StyleWindow(void* window, double corner_radius, bool shadow) { g_windows.push_back(window); }
+void StyleWindow(WindowHandle window, double corner_radius, bool shadow) { g_windows.push_back(window); }
 
 // TODO(linux): XShape click-through for the hints.
-void SetIgnoresMouse(void* window, bool ignores) {}
+void SetIgnoresMouse(WindowHandle window, bool ignores) {}
 
-bool SameWindow(void* a, void* b) { return a && W(a) == W(b); }
+bool SameWindow(WindowHandle a, WindowHandle b) { return a && W(a) == W(b); }
 
 // No app menu with key equivalents on Linux: OnKey alone decides there.
 double KeyEventTime(const void*) { return 0; }
 
-void PostTestKey(void*, char, int, int, bool, bool, bool) {}
+void PostTestKey(WindowHandle, char, int, int, bool, bool, bool) {}
 std::string TestWindowState(void*) { return "0 0 -"; }
 std::string TestLiveObjects(int) { return ""; }
 
@@ -518,9 +518,9 @@ bool IsLeftMouseDown() {
 }
 
 // Polls the cursor until the button is released (the macOS version runs a local event loop).
-void TrackHorizontalDrag(void* window, std::function<void(int x)> on_move) {
+void TrackHorizontalDrag(WindowHandle window, std::function<void(int x)> on_move) {
   struct Poll {
-    static void Tick(void* window, std::function<void(int)> cb, int last) {
+    static void Tick(WindowHandle window, std::function<void(int)> cb, int last) {
       if (!IsLeftMouseDown()) return;
       Display* dpy = Dpy();
       if (!dpy) return;
@@ -536,7 +536,7 @@ void TrackHorizontalDrag(void* window, std::function<void(int x)> on_move) {
 }
 
 // TODO(linux): a thin child window with size cursors that reports drags.
-void SetSplitDivider(void* window, int x, int y, int w, int h, bool stacked,
+void SetSplitDivider(WindowHandle window, int x, int y, int w, int h, bool stacked,
                      std::function<void(int sx, int sy)> on_drag, std::function<void()> reset,
                      std::function<void(int step)> on_key, std::function<void()> on_drag_end) {}
 
@@ -544,9 +544,9 @@ void SetSplitDivider(void* window, int x, int y, int w, int h, bool stacked,
 void SetPaneNav(void*, bool, std::function<void(bool)>) {}
 
 // TODO(linux): no agent frame on Linux yet (macOS draws a capture-hidden ring).
-void SetDrivenFrame(void*, bool) {}
+void SetDrivenFrame(WindowHandle, bool) {}
 
-void SetFloating(void* window, bool floating, const std::string& title) {
+void SetFloating(WindowHandle window, bool floating, const std::string& title) {
   // A titled always-on-top window needs a window manager; Xvfb has none, so a floated tab
   // keeps its frame and raises instead.
   Display* dpy = Dpy();
@@ -557,14 +557,14 @@ void SetFloating(void* window, bool floating, const std::string& title) {
 }
 
 // shortcut: topmost also floats over other apps; owner-relative ordering if that bothers anyone.
-void KeepAbove(void* window) {
+void KeepAbove(WindowHandle window) {
   Display* dpy = Dpy();
   if (!dpy) return;
   XRaiseWindow(dpy, W(window));
   XSync(dpy, False);
 }
 
-bool IsFullScreen(void* window) {
+bool IsFullScreen(WindowHandle window) {
   Display* dpy = Dpy();
   if (!dpy) return false;
   Atom prop = XInternAtom(dpy, "_NET_WM_STATE", False);
@@ -584,7 +584,7 @@ bool IsFullScreen(void* window) {
   return full;
 }
 
-void SetFullScreen(void* window, bool on) {
+void SetFullScreen(WindowHandle window, bool on) {
   Display* dpy = Dpy();
   if (!dpy) return;
   Atom prop = XInternAtom(dpy, "_NET_WM_STATE", False);
@@ -659,7 +659,7 @@ void CopyText(const std::string& text) {
 
 // Four clear-history choices fit a popup menu; the native menu is missing (PopupMenu stub),
 // so the caller's done never fires and the sheet stays as-is until a real menu exists.
-void ChooseLookback(void* window, const std::string& what, std::function<void(double since)> done) {
+void ChooseLookback(WindowHandle window, const std::string& what, std::function<void(double since)> done) {
   PopupMenu({"-Clear " + what + " from…", "", "The last hour", "Today", "The last 7 days", "All time"},
             [=](int i) {
               const double back[] = {3600, 86400, 7 * 86400, 0};
@@ -669,7 +669,7 @@ void ChooseLookback(void* window, const std::string& what, std::function<void(do
 
 // TODO(linux): scripts/update-cef.sh rebuilds Chromium from a checkout; a stock CEF install
 // has nothing to rebuild, so this says so.
-void UpdateChromium(void* window) {
+void UpdateChromium(WindowHandle window) {
   fprintf(stderr, "Roar: Updating Chromium from a checkout is not available on Linux yet.\n");
 }
 
@@ -769,7 +769,7 @@ void PopupMenu(const std::vector<std::string>& titles, std::function<void(int in
 
 // No message box without GTK; downloads are allowed without asking (a headless service
 // has nobody to ask), which is also what the Mac sheet's default button does.
-void ConfirmDownload(void* window, const std::string& name, const std::string& host,
+void ConfirmDownload(WindowHandle window, const std::string& name, const std::string& host,
                      std::function<void(bool allow)> done) {
   if (done) done(true);
 }
@@ -788,7 +788,7 @@ void RevealInFinder(const std::string& path) {
 // macOS Full Disk Access (for the Safari import) has no Linux counterpart.
 void OpenFullDiskAccessSettings() {}
 
-bool OpenInApp(void* window, const std::string& url) {
+bool OpenInApp(WindowHandle window, const std::string& url) {
   size_t colon = url.find(':');
   if (colon == std::string::npos) return false;
   std::string mime = "x-scheme-handler/" + url.substr(0, colon);
