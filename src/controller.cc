@@ -2829,6 +2829,12 @@ void Controller::OnTabWindowCreated(CefRefPtr<CefWindow> window) {
     // never on screen, so Chromium never saw it hide: the page stayed "visible", drawing every frame and holding its
     // GPU tiles until the person first showed that tab (gigabytes in the GPU process after a day of agents). A moment
     // on screen, invisible and behind everything, then off it again, makes Chromium mark it hidden.
+#if defined(__linux__)
+    // Mapping the X window alone is not enough on Linux: until CefWindow::Show the window's compositor stays off, so
+    // the page never gets a frame and CDP captures of it wait forever, even once the person shows the tab.
+    window->SetBounds(RectFor(tab->id));
+    window->Show();
+#endif
     platform::PaintHidden(window->GetWindowHandle(), 500);
     return;
   }

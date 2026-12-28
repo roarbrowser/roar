@@ -1,12 +1,24 @@
 #!/usr/bin/env bash
-# Downloads the pinned CEF minimal distribution for Linux x86_64 into third_party/cef-linux.
-# The Windows port takes the same stock CDN build (scripts/fetch-cef.ps1); a Mac builds its own
-# codec CEF instead (scripts/cef-build.sh), so this is the only CEF fetch without a Mac sibling.
+# Puts the pinned CEF minimal distribution for Linux x86_64 into third_party/cef-linux: the stock CDN build, or, with
+# ROAR_CEF_LINUX_ARCHIVE=<archive>, the patched one scripts/build-cef-linux.sh packs (checked against the SHA256SUMS
+# beside it), which replaces what is there. Agents' new_page works only on the patched one (docs/linux-port.md).
 set -euo pipefail
 ROOT="${ROAR_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 NAME='cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_linux64_minimal'
 SHA1='8254a68ce46a6eff19c76ad964dcab5f5d50b02d'
 DEST="$ROOT/third_party"
+if [[ -n "${ROAR_CEF_LINUX_ARCHIVE:-}" ]]; then
+  FILE=$(basename "$ROAR_CEF_LINUX_ARCHIVE")
+  [[ "$FILE" == "${NAME}_patched.tar.bz2" ]] || { echo "$FILE is not the pinned $NAME" >&2; exit 1; }
+  (cd "$(dirname "$ROAR_CEF_LINUX_ARCHIVE")" && grep -F "  $FILE" SHA256SUMS | sha256sum -c -)
+  mkdir -p "$DEST"
+  WORK=$(mktemp -d "$DEST/cef-linux.XXXXXX"); trap 'rm -rf "$WORK"' EXIT
+  tar xjf "$ROAR_CEF_LINUX_ARCHIVE" -C "$WORK"
+  rm -rf "$DEST/cef-linux"
+  mv "$WORK/$NAME" "$DEST/cef-linux"
+  echo "patched CEF at $DEST/cef-linux"
+  exit 0
+fi
 [[ -d "$DEST/cef-linux" ]] && { echo "CEF already at $DEST/cef-linux"; exit 0; }
 mkdir -p "$DEST"
 curl -sfL --retry 5 --retry-all-errors -o "$DEST/cef-linux.tar.bz2" \

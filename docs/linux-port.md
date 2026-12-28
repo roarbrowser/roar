@@ -1,8 +1,8 @@
 # The Linux port
 
-Roar on Linux x86_64: one executable beside CEF's stock `libcef.so`, CEF's Linux layout
+Roar on Linux x86_64: one executable beside CEF's `libcef.so`, CEF's Linux layout
 (like cefsimple), no app bundle, no helper apps. The counterpart of the Windows port
-(`docs/windows-port.md`): the same stock CDN CEF, the same stubs where a Mac or Windows
+(`docs/windows-port.md`): the stock CDN CEF unless you build the patched one, the same stubs where a Mac or Windows
 service has no counterpart.
 
 ## Build
@@ -21,6 +21,28 @@ ignores it, leaving roar-mcp.mjs with a missing import.
 (158.0.7 / Chromium 158.0.8127.108, `linux64_minimal`). The data dir is
 `$XDG_DATA_HOME/Roar` (or `~/.local/share/Roar`), as on every platform beside macOS and
 Windows (`state.cc` `MainDir`).
+
+### The patched CEF (agents' `new_page`)
+
+On stock CEF `new_page` fails with "Failed to create a page for context (id = undefined)": the
+new CDP target is announced as type `other`, and puppeteer never looks at it again when it
+turns into a `page`. Four of the patches in `scripts/cef-patches` fix that and open the page as
+a real Roar tab. Build them into CEF once, then build Roar against the result:
+
+```sh
+scripts/build-cef-linux.sh      # hours; 60 GB in ~/cef-src-linux; JOBS=4 to go easy on the machine
+ROAR_CEF_LINUX_ARCHIVE=~/cef-src-linux/package/<name>_patched.tar.bz2 scripts/build-linux.sh
+scripts/test-linux-new-page.sh  # new_page, its screenshot, hidden tabs
+```
+
+- `use_sysroot=true` compiles against Chromium's own Debian sysroot, so the build machine needs
+  no `-dev` packages and no feature has to be switched off (`use_kerberos`, `use_cups`).
+- `libcef_dll/libcef.lst`, the linker's version script, hides every symbol but `cef_*`. The
+  script adds `roar_*`; without it the patches are in and `dlsym` still finds no hook.
+- A later `scripts/build-linux.sh` keeps the CEF that is in `third_party/cef-linux`. Deleting
+  that folder brings stock back, and with it the `new_page` failure.
+- A tab opened unshown needs `CefWindow::Show` once (`Controller::OnTabWindowCreated`, Linux
+  only): mapping its X window alone leaves the compositor off and a screenshot never returns.
 
 ## Running
 
@@ -66,10 +88,11 @@ docker gateways on eoao, port 19222): point `ROAR_MCP_CDP_HOST` at the gateway I
 `host.docker.internal` — CDP echoes the Host header into the ws:// URLs it hands clients
 and rejects a hostname there, so an IP keeps them usable inside the container.
 
-## What the stock CEF does not have
+## What the Linux CEF does not have
 
 The Mac CEF is a source build carrying Roar's patches (`scripts/cef-patches`). The stock
-CDN CEF has none of them, so `controller.cc` finds no `roar_*` symbols at runtime and:
+CDN CEF has none of them, and the patched Linux build only the four for `new_page`, so
+`controller.cc` finds no other `roar_*` symbols at runtime and:
 
 - **No CDP token gate**: every client may connect; `<data>/cdp-token` is still written and
   `agent.hello` still checks it, so roar-mcp works unchanged.
