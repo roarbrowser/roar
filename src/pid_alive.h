@@ -5,6 +5,7 @@
 // NSpid line lists its pid at each namespace level, innermost last, so a foreign
 // pid resolves to a live host process through /proc. No CEF, so
 // tests/pid_alive_test.cc runs alone.
+// Not for Windows, which has neither kill(2) nor /proc: PidGone (controller.cc) uses OpenProcess there.
 #pragma once
 
 #include <algorithm>

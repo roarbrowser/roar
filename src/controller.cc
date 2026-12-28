@@ -14,9 +14,10 @@
 #include "ext_paths.h"
 #ifdef _WIN32
 #include "ext_window_shim.h"
+#else
+#include "pid_alive.h"  // kill(2) and /proc: PidGone asks Windows itself.
 #endif
 #include "key_passthrough.h"
-#include "pid_alive.h"
 #include "github_query.h"
 #include "install_ping.h"
 #include "link_clean.h"
