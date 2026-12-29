@@ -1,0 +1,12 @@
+# The header set ZAP asks for on roarbrowser.app (findings 10020, 10021 and 10035 of the
+# 2026-12-29 scan). GitHub Pages reads no header settings of any kind, so today none of these
+# is sent: the site is served straight out of docs/ on main (server: GitHub.com). This file is
+# read as it stands by Cloudflare Pages, and a Cloudflare Transform Rule on a proxied
+# roarbrowser.app record can send the same set the way akeslo.com already does. The values are
+# akeslo.com's: SAMEORIGIN and frame-ancestors 'self' say the same thing to old and new
+# browsers, and the site has no framed use of its own.
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  Content-Security-Policy: frame-ancestors 'self'
+  Strict-Transport-Security: max-age=15552000; includeSubDomains
