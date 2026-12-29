@@ -36,9 +36,11 @@ cleanup() {                   # leave the repo clean: the bump files back to HEA
 }
 die() { say "cef-update-check: $*"; cleanup; exit 1; }
 
-BOT="$HOME/.config/roarbrowser-bot/token.sh"
-[[ -x $BOT ]] || die "~/.config/roarbrowser-bot/token.sh is missing or not executable"
-PUSHURL="https://x-access-token:$("$BOT")@github.com/roarbrowser/roar.git"
+# GitHub tokens come from the release daemon (gh-bot-token), which holds the app's key; this script reads no key file.
+# One token per call: it lasts an hour and the build and the suite between here and the push take longer.
+token() { gh-bot-token || { step "gh-bot-token gave no token"; return 1; }; }
+pushurl() { local t; t=$(token) || return 1; echo "https://x-access-token:$t@github.com/roarbrowser/roar.git"; }
+token >/dev/null || die "gh-bot-token gives no GitHub token (is the release daemon up?)"
 
 # Start from an up-to-date main; only the files this script manages may be dirty.
 git fetch -q origin
@@ -124,13 +126,14 @@ else
   [[ -n $FF_MOVED ]] && BODY="$BODY The published FFmpeg source moves with the revision Chromium $CHROMIUM pins."
   git checkout -q -B "$BR"
   git commit -q -m "Update CEF to $CEFVER (Chromium $CHROMIUM)" -m "$BODY"
-  git push -q "$PUSHURL" "$BR"
-  GH_TOKEN="$("$BOT")" gh pr create -R roarbrowser/roar --base main --head "$BR" \
+  URL=$(pushurl) && git push -q "$URL" "$BR" || die "pushing $BR failed"
+  TOK=$(token) || die "no GitHub token for the pull request"
+  GH_TOKEN="$TOK" gh pr create -R roarbrowser/roar --base main --head "$BR" \
     --title "Update CEF to $CEFVER (Chromium $CHROMIUM)" --body "$BODY" || die "gh pr create failed"
   # Merge as the bot only: fast-forward main to the branch tip (CLAUDE.local.md).
   git checkout -q main
   git merge -q --ff-only "$BR" || die "main did not fast-forward to $BR"
-  git push -q "$PUSHURL" main || die "the merge push to main failed"
+  URL=$(pushurl) && git push -q "$URL" main || die "the merge push to main failed"
   git branch -q -D "$BR"
   BR=""
 fi
