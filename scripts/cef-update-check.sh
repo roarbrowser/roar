@@ -38,7 +38,16 @@ die() { say "cef-update-check: $*"; cleanup; exit 1; }
 
 BOT="$HOME/.config/roarbrowser-bot/token.sh"
 [[ -x $BOT ]] || die "~/.config/roarbrowser-bot/token.sh is missing or not executable"
-PUSHURL="https://x-access-token:$("$BOT")@github.com/roarbrowser/roar.git"
+# A token lasts one hour, the build and the suite take longer: each GitHub step below mints its own. git gets it through
+# the environment of that one push, never through a URL, an argument or git's config. No token must stop the step: gh
+# without one would act as another account.
+"$BOT" >/dev/null || die "roarbrowser-bot gives no GitHub token"
+push() {
+  local t; t=$("$BOT") && [[ -n $t ]] || return 1
+  ROAR_PUSH_TOKEN=$t GIT_TERMINAL_PROMPT=0 git -c credential.helper= \
+    -c 'credential.helper=!f() { echo username=x-access-token; echo "password=$ROAR_PUSH_TOKEN"; }; f' \
+    push -q https://github.com/roarbrowser/roar.git "$1"
+}
 
 # Start from an up-to-date main; only the files this script manages may be dirty.
 git fetch -q origin
@@ -124,13 +133,14 @@ else
   [[ -n $FF_MOVED ]] && BODY="$BODY The published FFmpeg source moves with the revision Chromium $CHROMIUM pins."
   git checkout -q -B "$BR"
   git commit -q -m "Update CEF to $CEFVER (Chromium $CHROMIUM)" -m "$BODY"
-  git push -q "$PUSHURL" "$BR"
-  GH_TOKEN="$("$BOT")" gh pr create -R roarbrowser/roar --base main --head "$BR" \
+  push "$BR" || die "pushing $BR failed"
+  TOK=$("$BOT") && [[ -n $TOK ]] || die "no GitHub token for the pull request"
+  GH_TOKEN="$TOK" gh pr create -R roarbrowser/roar --base main --head "$BR" \
     --title "Update CEF to $CEFVER (Chromium $CHROMIUM)" --body "$BODY" || die "gh pr create failed"
   # Merge as the bot only: fast-forward main to the branch tip (CLAUDE.local.md).
   git checkout -q main
   git merge -q --ff-only "$BR" || die "main did not fast-forward to $BR"
-  git push -q "$PUSHURL" main || die "the merge push to main failed"
+  push main || die "the merge push to main failed"
   git branch -q -D "$BR"
   BR=""
 fi
