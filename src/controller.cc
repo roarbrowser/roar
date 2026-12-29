@@ -21,6 +21,7 @@
 #include "github_query.h"
 #include "install_ping.h"
 #include "link_clean.h"
+#include "link_pair.h"
 #include "site_forget.h"
 #include "space_color.h"
 #include "space_rules.h"
@@ -151,6 +152,10 @@ constexpr int kMenuSplit = MENU_ID_USER_FIRST;
 constexpr int kMenuMarkdown = MENU_ID_USER_FIRST + 1;
 constexpr int kMenuSpaceRoot = MENU_ID_USER_FIRST + 2;
 constexpr int kMenuAgent = MENU_ID_USER_FIRST + 3;
+constexpr int kMenuPairMark = MENU_ID_USER_FIRST + 4;
+constexpr int kMenuPairOpen = MENU_ID_USER_FIRST + 5;
+constexpr int kMenuPairClear = MENU_ID_USER_FIRST + 6;
+constexpr int kMenuPairSelection = MENU_ID_USER_FIRST + 7;
 constexpr int kMenuSpaceBase = MENU_ID_USER_FIRST + 10;  // + index into State::spaces.
 
 bool StartsWith(const std::string& s, const std::string& p) { return s.rfind(p, 0) == 0; }
@@ -161,6 +166,14 @@ std::string HttpHost(const std::string& url) {
   CefURLParts parts;
   if (!CefParseURL(url, parts)) return "";
   return Lower(CefString(&parts.host).ToString());
+}
+
+// |url| in Chromium's own spelling when it is a web address, or "" for anything else (javascript:, file:, data:…).
+std::string WebUrl(const std::string& url) {
+  CefURLParts parts;
+  if (!CefParseURL(url, parts)) return "";
+  std::string spec = CefString(&parts.spec).ToString();
+  return HttpHost(spec).empty() ? "" : spec;
 }
 
 std::string ToJson(CefRefPtr<CefValue> v) { return CefWriteJSON(v, JSON_WRITER_DEFAULT); }
@@ -5697,7 +5710,7 @@ std::string Controller::HistoryJson(const std::string& raw, size_t limit) {
 // ---------------------------------------------------------------------------
 // Context menu
 
-void Controller::BuildContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefContextMenuParams> params,
+void Controller::BuildContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefContextMenuParams> params,
                                   CefRefPtr<CefMenuModel> model) {
   StripFillItems(model);
   Tab* tab = FindTabByBrowser(browser);
@@ -5705,8 +5718,16 @@ void Controller::BuildContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefCo
   std::string link = params->GetLinkUrl();
   bool is_link = (params->GetTypeFlags() & CM_TYPEFLAG_LINK) && HttpHost(link) != "";
   model->AddSeparator();
+  // A page reports a selection's two links just before its menu; one it kept for a menu of its own goes stale.
+  link_menu_ = std::exchange(link_selection_, {});
+  bool two = link_menu_.browser == browser->GetIdentifier() && link_menu_.frame == frame->GetIdentifier().ToString() &&
+             NowSeconds() - link_menu_.at < 2 && !params->GetSelectionText().empty();
+  if (two) model->AddItem(kMenuPairSelection, "Open Both Links Side by Side");
   if (is_link) {
     model->AddItem(kMenuSplit, "Open Link in Split View");
+    if (!LinkMarkedIn(browser)) model->AddItem(kMenuPairMark, "Open Side by Side with…");
+    else if (link_mark_.url == WebUrl(link)) model->AddItem(kMenuPairClear, "Clear Side by Side Mark");
+    else model->AddItem(kMenuPairOpen, "Open Side by Side with “" + LinkLabel(link_mark_.text, HttpHost(link_mark_.url)) + "”");
     // A ghost tab's links stay in the ghost session, so it has no space to send them to.
     if (!tab->ghost) {
       const auto& spaces = State::Get().spaces;
@@ -5727,7 +5748,7 @@ void Controller::BuildContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefCo
     model->AddItem(kMenuAgent, "Ask an Agent About This Page");
 }
 
-bool Controller::OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPtr<CefContextMenuParams> params,
+bool Controller::OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefContextMenuParams> params,
                                       int command_id) {
   std::string link = params->GetLinkUrl();
   // Chrome's own "Open Link in New Tab/Window" bypasses OnBeforePopup; popups (no Roar tab) too.
@@ -5756,6 +5777,29 @@ bool Controller::OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPtr<C
     AgentScratch("", {tab_id}, true);
     return true;
   }
+  if (command_id == kMenuPairSelection) {
+    LinkSelection two = std::exchange(link_menu_, {});
+    if (two.browser == browser->GetIdentifier()) OpenLinkPair(browser, two.a, two.b);
+    return true;
+  }
+  if (command_id == kMenuPairClear) {
+    ClearLinkMark();
+    return true;
+  }
+  if (command_id == kMenuPairMark || command_id == kMenuPairOpen) {
+    std::string url = WebUrl(link);
+    if (url.empty()) return true;
+    if (command_id == kMenuPairMark) {
+      SetLinkMark(browser, frame, url, "", true);
+    } else if (LinkMarkedIn(browser)) {
+      std::string first = link_mark_.url;
+      ClearLinkMark();
+      OpenLinkPair(browser, first, url);
+    } else {
+      ShowHint("The first link is gone. Mark it again");  // Its page moved on while the menu was open.
+    }
+    return true;
+  }
   if (command_id == kMenuSplit && HttpHost(link) != "") {
     OpenInSplit(link);
     return true;
@@ -5768,6 +5812,108 @@ bool Controller::OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPtr<C
     return true;
   }
   return false;
+}
+
+// The mark holds while its page and frame do.
+bool Controller::LinkMarkedIn(CefRefPtr<CefBrowser> browser) {
+  if (!link_mark_.browser || link_mark_.browser != browser->GetIdentifier()) return false;
+  auto frame = browser->GetFrameByIdentifier(link_mark_.frame);
+  return frame && frame->IsValid();
+}
+
+static void SendLinkPair(CefRefPtr<CefFrame> frame, const char* command) {
+  if (!frame || !frame->IsValid()) return;
+  auto message = CefProcessMessage::Create(kLinkPairMessage);
+  message->GetArgumentList()->SetString(0, command);
+  frame->SendProcessMessage(PID_RENDERER, message);
+}
+
+static std::string WithoutQuery(const std::string& url) { return url.substr(0, url.find_first_of("?#")); }
+
+void Controller::SetLinkMark(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, const std::string& url,
+                             const std::string& text, bool from_menu) {
+  ClearLinkMark();
+  link_mark_ = {browser->GetIdentifier(), frame->GetIdentifier(), url, text, WithoutQuery(browser->GetMainFrame()->GetURL())};
+  SendLinkPair(frame, from_menu ? "menu" : "click");
+}
+
+void Controller::ClearLinkMark() {
+  LinkMark was = std::exchange(link_mark_, {});
+  if (!was.browser) return;
+  for (auto& [id, b] : browsers_)
+    if (id == was.browser && b) return SendLinkPair(b->GetFrameByIdentifier(was.frame), "off");
+}
+
+void Controller::LinkPairLeft(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame) {
+  if (link_mark_.browser == browser->GetIdentifier() &&
+      (!frame || frame->IsMain() || frame->GetIdentifier().ToString() == link_mark_.frame))
+    ClearLinkMark();
+}
+
+void Controller::OnLinkPair(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, const std::string& kind,
+                            const std::string& a, const std::string& b) {
+  if (IsUiBrowser(browser) || IsExtensionPopup(browser)) return;
+  Tab* tab = FindTabByBrowser(browser);
+  WinScope scope(this, tab ? WinOf(*tab) : win_);
+  bool marked_here = LinkMarkedIn(browser) && link_mark_.frame == frame->GetIdentifier().ToString();
+  if (kind == "click") {
+    std::string url = WebUrl(a);
+    if (url.empty()) return;
+    if (!LinkMarkedIn(browser)) return SetLinkMark(browser, frame, url, b, false);
+    std::string first = link_mark_.url;
+    ClearLinkMark();
+    if (first != url) OpenLinkPair(browser, first, url);
+  } else if (kind == "menu") {
+    std::string first = WebUrl(a), second = WebUrl(b);
+    if (!first.empty() && !second.empty() && first != second)
+      link_selection_ = {browser->GetIdentifier(), frame->GetIdentifier(), first, second, NowSeconds()};
+  } else if (kind == "text" && marked_here) {
+    link_mark_.text = a;
+    if (b.empty()) ShowHint("First link marked. Right-click the second one");  // Nowhere to draw the badge.
+  } else if (kind == "gone" && marked_here) {
+    link_mark_ = {};
+  } else if (kind == "refused") {
+    ShowHint("Only web links open side by side");
+  }
+}
+
+// Both links as new tabs beside each other. The page they came from stays as it is, one ⌃Tab or a click in the sidebar
+// away; if it is in a split itself, that split stays too.
+void Controller::OpenLinkPair(CefRefPtr<CefBrowser> from, const std::string& first, const std::string& second) {
+  Tab* tab = FindTabByBrowser(from);
+  bool behind = tab && tab->driven;  // An agent's click opens behind (NewTabFrom).
+  WinScope scope(this, tab ? WinOf(*tab) : win_);
+  int a = NewTabFrom(from, first, false), b = a ? NewTabFrom(from, second, false) : 0;
+  if (!a || !b || !Pair(a, b, false)) return;
+  if (!behind) ActivateTab(a);
+  PushSidebar();
+}
+
+void Controller::HoldTestMenu(CefRefPtr<CefMenuModel> model, CefRefPtr<CefRunContextMenuCallback> callback) {
+  if (test_menu_callback_) test_menu_callback_->Cancel();
+  test_menu_.clear();
+  for (size_t i = 0; i < model->GetCount(); ++i)
+    if (std::string label = model->GetLabelAt(i); !label.empty()) test_menu_.push_back({model->GetCommandIdAt(i), label});
+  test_menu_callback_ = callback;
+}
+
+// test.menu: the held menu's labels; with a |pick|, that item is chosen (none of that name: the menu closes).
+std::string Controller::TestMenu(const std::string& pick) {
+  auto items = CefListValue::Create();
+  int chosen = -1;
+  for (const auto& [id, label] : test_menu_) {
+    items->SetString(items->GetSize(), label);
+    if (label == pick) chosen = id;
+  }
+  if (!pick.empty() && test_menu_callback_) {
+    test_menu_.clear();
+    auto held = std::exchange(test_menu_callback_, nullptr);
+    chosen >= 0 ? held->Continue(chosen, EVENTFLAG_NONE) : held->Cancel();
+  }
+  auto root = CefDictionaryValue::Create();
+  root->SetList("items", items);
+  root->SetBool("picked", chosen >= 0);
+  return ToJson(Wrap(root));
 }
 
 // Puts |url| beside the active tab. Already split: it replaces the focused pane.
@@ -6498,6 +6644,16 @@ bool Controller::HandleQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> 
     return true;
   }
 
+  // Test hooks (tests/link_pair_test.mjs), kept out of the chain below: the held context menu, and a click or
+  // key in a tab CDP can't reach (a ghost tab).
+  static const bool menu_test = getenv("ROAR_MENU_TEST") != nullptr;
+  if (menu_test && cmd == "test.menu") return callback->Success(TestMenu(msg->GetString("pick"))), true;
+  if (menu_test && cmd == "test.input") {
+    Tab* t = FindTab(int_arg("id"));
+    if (auto b = t && t->view ? t->view->GetBrowser() : nullptr)
+      b->GetHost()->ExecuteDevToolsMethod(0, msg->GetString("method"), msg->GetDictionary("params"));
+    return callback->Success(""), true;
+  }
   // MSVC refuses blocks nested over 128 deep (C1061) and every else-if nests one level, so the command
   // chain is split in two: the first half falls through to the second only when no branch matched.
   bool first_half = true;
@@ -8047,6 +8203,7 @@ void Controller::OnBrowserClosed(CefRefPtr<CefBrowser> browser) {
   browsers_.erase(browser->GetIdentifier());
   media_watchers_.erase(browser->GetIdentifier());
   key_pass_.erase(browser->GetIdentifier());
+  if (link_mark_.browser == browser->GetIdentifier()) link_mark_ = {};
   // Kept per browser, so they go with it: a chat tab's search links (up to 500 addresses) stayed for the whole run.
   stray_seen_.erase(browser->GetIdentifier());
   g_chat_search_links.erase(browser->GetIdentifier());
@@ -8144,6 +8301,8 @@ void Controller::OnAddress(CefRefPtr<CefBrowser> browser, const std::string& url
   // session marks the page attached, which would keep a stray (no tab) from ever being adopted.
   if (!IsUiBrowser(browser) && !browser->IsPopup() && !IsExtensionPopup(browser) && !media_watchers_.count(browser->GetIdentifier()))
     MediaWatcher::Attach(browser, &media_watchers_[browser->GetIdentifier()]);
+  // A page that moves on without a new document (a single-page app) leaves the marked link behind too.
+  if (link_mark_.browser == browser->GetIdentifier() && link_mark_.page != WithoutQuery(url)) ClearLinkMark();
   // A tab's own name (rename) stays across navigation until it is renamed or reset.
   tab->url = url;
   if (StartsWith(url, "roar://") && cdp_detach_hidden_) cdp_detach_hidden_();  // Now privileged and hidden (Navigate).
@@ -8482,6 +8641,10 @@ bool Controller::OnKey(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event, 
   }
   if ((ctrl || cmd) && !alt && key == 0x09) {  // ⌃Tab, ⌃⇧Tab (Ctrl+Tab on Windows): most recently used first
     CycleTabs(shift ? -1 : 1);
+    return true;
+  }
+  if (key == 0x1B && !cmd && !ctrl && !alt && !shift && LinkMarkedIn(browser)) {
+    ClearLinkMark();
     return true;
   }
   // Keys in a floating mini window act on that tab, not the shell's active one.

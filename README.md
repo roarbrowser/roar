@@ -76,7 +76,7 @@ The Browser Company [put Arc in maintenance mode in May 2025](https://browsercom
 | Spaces with their own profiles | Spaces, each with its own logins (⌃1–⌃9) |
 | Pinned tabs and folders | Pinned tabs and pinned groups, nested folders included |
 | Tabs that archive themselves | The same, after 6h, 12h, 1 day or 1 week |
-| Split view | Split view (⌘\\), or drag one tab onto another |
+| Split view | Split view (⌘\\), or drag one tab onto another; ⌥⌘-click two links to open both side by side |
 | Command bar | Command bar (⌘T), including the text of pages you've read |
 
 ## Network & privacy

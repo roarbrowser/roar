@@ -1,6 +1,10 @@
 // Code shared by the browser process and the helper processes.
 #pragma once
 
+#include <map>
+#include <string>
+#include <utility>
+
 #include "include/cef_app.h"
 #include "include/wrapper/cef_message_router.h"
 
@@ -18,7 +22,7 @@ void RegisterSchemes(CefRawPtr<CefSchemeRegistrar> registrar);
 
 // CefApp used by helper processes: scheme registration plus the renderer side
 // of the message router, which exposes window.roarQuery to every frame.
-class RendererApp : public CefApp, public CefRenderProcessHandler {
+class RendererApp : public CefApp, public CefRenderProcessHandler, public CefLoadHandler {
  public:
   RendererApp() = default;
 
@@ -26,6 +30,7 @@ class RendererApp : public CefApp, public CefRenderProcessHandler {
     RegisterSchemes(registrar);
   }
   CefRefPtr<CefRenderProcessHandler> GetRenderProcessHandler() override { return this; }
+  CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
 
   void OnWebKitInitialized() override;
   void OnContextCreated(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
@@ -36,8 +41,16 @@ class RendererApp : public CefApp, public CefRenderProcessHandler {
                                 CefProcessId source_process,
                                 CefRefPtr<CefProcessMessage> message) override;
 
+  // CefLoadHandler
+  void OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, TransitionType transition_type) override;
+  void OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int http_status) override;
+
  private:
+  void ArmLinkPair(CefRefPtr<CefFrame> frame);
+
   CefRefPtr<CefMessageRouterRendererSide> router_;
+  // Frame id -> its context and link_pair.h's control function there.
+  std::map<std::string, std::pair<CefRefPtr<CefV8Context>, CefRefPtr<CefV8Value>>> link_pairs_;
   IMPLEMENT_REFCOUNTING(RendererApp);
 };
 

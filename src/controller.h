@@ -314,11 +314,17 @@ class Controller {
                          CefRefPtr<CefDownloadItemCallback> callback);
   std::string DownloadsJson();
   std::string HistoryJson(const std::string& query, size_t limit = 500);
-  void BuildContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefContextMenuParams> params,
+  void BuildContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefContextMenuParams> params,
                         CefRefPtr<CefMenuModel> model);
-  bool OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPtr<CefContextMenuParams> params,
+  bool OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefContextMenuParams> params,
                             int command_id);
   void OpenInSplit(const std::string& url);
+  // Two links side by side (link_pair.h). |kind|, |a| and |b| are what a frame's script sent.
+  void OnLinkPair(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, const std::string& kind, const std::string& a, const std::string& b);
+  void LinkPairLeft(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame);  // |frame| has a new document, or is gone.
+  void OpenLinkPair(CefRefPtr<CefBrowser> from, const std::string& first, const std::string& second);
+  void HoldTestMenu(CefRefPtr<CefMenuModel> model, CefRefPtr<CefRunContextMenuCallback> callback);
+  std::string TestMenu(const std::string& pick);
 
   // Client and window callbacks.
   void OnBrowserCreated(CefRefPtr<CefBrowser> browser);
@@ -601,6 +607,17 @@ class Controller {
   std::vector<SplitPair> splits_;
   int pane_attaches_ = 0;  // ShowTabWindow re-attaches of an existing tab window (state: paneAttaches).
   SplitPair* SplitOf(int id);
+  // The link marked as the first of two; one at a time. browser 0 = none.
+  struct LinkMark { int browser = 0; std::string frame, url, text, page; };
+  LinkMark link_mark_;
+  bool LinkMarkedIn(CefRefPtr<CefBrowser> browser);
+  void SetLinkMark(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, const std::string& url, const std::string& text, bool from_menu);
+  void ClearLinkMark();
+  // The two links a right-clicked selection holds: as the page reported them, then as the open menu offers them.
+  struct LinkSelection { int browser = 0; std::string frame, a, b; double at = 0; };
+  LinkSelection link_selection_, link_menu_;
+  std::vector<std::pair<int, std::string>> test_menu_;  // ROAR_MENU_TEST only: command ids and labels.
+  CefRefPtr<CefRunContextMenuCallback> test_menu_callback_;
   void SetSplitRatio(double ratio);
   bool Pair(int a, int b, bool stacked);  // Takes both tabs out of any other pair first.
   void Unsplit(int id);  // Separates the pair holding |id|; 0 = the pair on screen.

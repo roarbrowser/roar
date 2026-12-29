@@ -5,6 +5,7 @@
 
 #include "controller.h"
 #include "key_passthrough.h"
+#include "link_pair.h"
 #include "platform.h"
 #include "shared.h"
 #include "state.h"
@@ -38,6 +39,11 @@ Client::Client() {
 bool Client::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                                       CefProcessId source_process,
                                       CefRefPtr<CefProcessMessage> message) {
+  if (message->GetName() == kLinkPairMessage) {
+    auto args = message->GetArgumentList();
+    Controller::Get()->OnLinkPair(browser, frame, args->GetString(0), args->GetString(1), args->GetString(2));
+    return true;
+  }
   return router_->OnProcessMessageReceived(browser, frame, source_process, message);
 }
 
@@ -96,13 +102,22 @@ void Client::OnDraggableRegionsChanged(CefRefPtr<CefBrowser> browser, CefRefPtr<
 void Client::OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                                  CefRefPtr<CefContextMenuParams> params,
                                  CefRefPtr<CefMenuModel> model) {
-  Controller::Get()->BuildContextMenu(browser, params, model);
+  Controller::Get()->BuildContextMenu(browser, frame, params, model);
+}
+
+// Test hook (tests/link_pair_test.mjs): a native menu would hold a headless run, so the test reads and picks from its model.
+bool Client::RunContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                            CefRefPtr<CefContextMenuParams> params, CefRefPtr<CefMenuModel> model,
+                            CefRefPtr<CefRunContextMenuCallback> callback) {
+  static const bool test = getenv("ROAR_MENU_TEST") != nullptr;
+  if (test) Controller::Get()->HoldTestMenu(model, callback);
+  return test;
 }
 
 bool Client::OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                                   CefRefPtr<CefContextMenuParams> params, int command_id,
                                   EventFlags event_flags) {
-  return Controller::Get()->OnContextMenuCommand(browser, params, command_id);
+  return Controller::Get()->OnContextMenuCommand(browser, frame, params, command_id);
 }
 
 bool Client::OnBeforeDownload(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDownloadItem> item,
@@ -221,6 +236,7 @@ bool Client::OnShowPermissionPrompt(CefRefPtr<CefBrowser> browser, uint64_t prom
 
 // A new document (never a same-page navigation) in the main frame.
 void Client::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, TransitionType transition_type) {
+  Controller::Get()->LinkPairLeft(browser, frame);
   if (frame->IsMain()) Controller::Get()->OnPageStart(browser);
 }
 
@@ -256,6 +272,7 @@ bool Client::OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> f
 void Client::OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, TerminationStatus status,
                                        int error_code, const CefString& error_string) {
   router_->OnRenderProcessTerminated(browser);
+  Controller::Get()->LinkPairLeft(browser, browser->GetMainFrame());
 }
 
 }  // namespace roar

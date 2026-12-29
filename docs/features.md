@@ -35,6 +35,8 @@ The [README](https://github.com/roarbrowser/roar) covers what Roar is and how to
 - One command bar (⌘T, ⌘L) for addresses, search, open tabs, history and the text of pages
   you've visited. Type `>` for commands.
 - Split view (⌘\\), or drag a tab onto another: left half for side by side, right half for top and bottom.
+- Two links side by side: ⌥⌘-click one link (it gets a small 1), then ⌥⌘-click another, and both open in a split; Esc
+  or the same link again clears the mark. Also in a link's right-click menu, or select text with exactly two links in it.
 - Reader mode (⌥⌘R), find in page (⌘F), per-site zoom, swipe back and forward.
 - Picture-in-picture for the video on any page (⇧⌘P, or right-click the tab), even in embedded players and
   on sites that turn it off; or float any tab in a mini window (⇧⌘F).
@@ -71,6 +73,7 @@ The [README](https://github.com/roarbrowser/roar) covers what Roar is and how to
 | ⌘1–⌘9 | Jump to tab (pinned tabs aren't counted) |
 | ⌃1–⌃9, ⇧⌘[ / ⇧⌘] | Switch space |
 | ⌘\\ | Split view |
+| ⌥⌘-click two links | Open both side by side |
 | ⌥⌘R | Reader mode |
 | ⇧⌘C | Copy page as Markdown |
 | ⇧⌘P / ⇧⌘F | Picture-in-picture / float tab |
