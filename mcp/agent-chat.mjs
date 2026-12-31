@@ -53,12 +53,12 @@ export function transcriptFor(s, born, home = process.env.HOME) {
   return '';
 }
 
-export const tail = (path) => {
+// The end of a transcript, at most |max| bytes of it: they grow to hundreds of MB.
+export const tail = (path, max = TAIL) => {
   const fd = openSync(path, 'r');
   try {
-    const size = statSync(path).size, len = Math.min(size, TAIL), buf = Buffer.alloc(len);
-    readSync(fd, buf, 0, len, size - len);
-    const t = buf.toString('utf8');
+    const size = statSync(path).size, len = Math.min(size, max), buf = Buffer.alloc(len);
+    const t = buf.toString('utf8', 0, readSync(fd, buf, 0, len, size - len));
     return size > len ? t.slice(t.indexOf('\n') + 1) : t;  // Drop the cut first line.
   } finally { closeSync(fd); }
 };

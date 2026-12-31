@@ -78,6 +78,57 @@ for (const [tool, extra, payload, key, want] of cases) {
   if (!want) { check(!s, `${tool} ${payload.hook_event_name} ignored`); continue; }
   check(s && s.id === key && Object.entries(want).every(([k, v]) => s[k] === v), `${tool} ${payload.hook_event_name || extra[0]} -> ${JSON.stringify(want)}${s ? '' : ' (no file)'}`);
 }
+// Transcripts grow to hundreds of MB and hooks fire on every tool call, several at once: each reads a bounded tail only.
+const PROBE = join(HOME, 'probe.cjs'), USED = join(HOME, 'used.json'), MB = 1 << 20;
+writeFileSync(PROBE, `const fs = require('node:fs'); let bytes = 0;
+const { readFileSync, readSync, writeFileSync } = fs, at = new Map(), open = fs.openSync;
+fs.openSync = (p, ...a) => { const fd = open(p, ...a); at.set(fd, String(p)); return fd; };
+fs.readFileSync = (p, ...a) => { const r = readFileSync(p, ...a); if (String(p).startsWith(process.env.BIG)) bytes += r.length; return r; };
+fs.readSync = (fd, ...a) => { const n = readSync(fd, ...a); if ((at.get(fd) || '').startsWith(process.env.BIG)) bytes += n; return n; };
+require('node:module').syncBuiltinESMExports();
+process.on('exit', () => writeFileSync(process.env.USED, JSON.stringify({ bytes, rss: process.resourceUsage().maxRSS * 1024 })));`);
+const BIG = join(HOME, 'big'), line = (o) => JSON.stringify(o) + '\n';
+const filler = (n) => line({ type: 'user', message: 'é漢😀'.repeat(400) }).repeat(Math.ceil(n / 3650));  // Multi-byte, so a tail starts mid-character.
+const big = (name, ...parts) => { const f = join(BIG, name + '.jsonl'); writeFileSync(f, parts.join('')); return f; };
+const probe = (tool, payload) => {
+  execFileSync('node', ['--require', PROBE, EXE, 'agent-hook', tool], { env: { ...env, BIG, USED }, input: JSON.stringify({ cwd: '/w/big', hook_event_name: 'Stop', ...payload }) });
+  return { ...JSON.parse(readFileSync(USED, 'utf8')), s: session(tool === 'claude' ? payload.session_id : `${tool}-${payload.session_id}`) };
+};
+const custom = (customTitle) => line({ type: 'custom-title', customTitle }), auto = (aiTitle) => line({ type: 'ai-title', aiTitle });
+const says = (text) => line({ type: 'assistant', message: { content: [{ type: 'text', text }] } });
+mkdirSync(BIG);
+const idle = probe('claude', { session_id: 'b0' });
+const HUGE = big('huge', custom('Old name'), filler(64 * MB), custom('Größe 漢字'), says('Ship it?'), filler(100 * 1024));
+for (const [tool, ev, want] of [
+  ['claude', { hook_event_name: 'Stop' }, { name: 'Größe 漢字', reply: 'Ship it?' }],
+  ['claude', { hook_event_name: 'Notification', message: 'Claude is waiting for your input' }, { ask: 'Ship it?' }],
+  ['codex', { hook_event_name: 'Stop' }, {}],
+  ['qwen', { hook_event_name: 'Notification', notification_type: 'idle_prompt', message: 'Waiting' }, { ask: 'Waiting' }],
+]) {
+  const r = probe(tool, { session_id: 'b1', transcript_path: HUGE, ...ev }), what = `${tool} ${ev.hook_event_name} on a 64 MB transcript`;
+  check(Object.entries(want).every(([k, v]) => r.s?.[k] === v), `${what}: right name and words`);
+  check(r.bytes > 0 && r.bytes <= 3 * MB, `${what}: reads a bounded tail (${r.bytes} bytes)`);
+  check(r.rss - idle.rss < 40 * MB, `${what}: memory stays flat (+${Math.round((r.rss - idle.rss) / MB)} MB)`);
+}
+// Names older than the tail.
+const OLD = big('old', custom('Early name'), filler(4 * MB));
+probe('claude', { session_id: 'b2', transcript_path: big('early', custom('Early name')) });
+check(probe('claude', { session_id: 'b2', transcript_path: OLD }).s?.name === 'Early name', 'a name older than the tail stays');
+const OLDAUTO = big('oldauto', custom('Early name'), filler(4 * MB), auto('Its own name'));
+check(probe('claude', { session_id: 'b2', transcript_path: OLDAUTO }).s?.name === 'Early name', "a /rename older than the tail still beats the chat's own name");
+check(probe('claude', { session_id: 'b3', transcript_path: OLDAUTO }).s?.name === 'Its own name', "a session first seen late takes the chat's own name");
+check(probe('claude', { session_id: 'b3', transcript_path: big('auto2', filler(4 * MB), auto('Newer own name')) }).s?.name === 'Newer own name', "the chat's own name follows its changes");
+check(probe('claude', { session_id: 'b3', transcript_path: big('mid', filler(2 * MB), custom('Deeper'), filler(600 * 1024), auto('Newer own name')) }).s?.name === 'Deeper', 'a /rename past the first tail is found by the longer one');
+check(probe('claude', { session_id: 'b4', transcript_path: big('oneline', 'é'.repeat(2 * MB)) }).s?.project === 'big', 'one line longer than the tail: no name, no crash');
+// A card's chat label (roar-mcp notify_user) reads the same tail, then the name the hook saved.
+mkdirSync(join(HOME, 'cfg/projects/-w-big'), { recursive: true });
+writeFileSync(join(HOME, 'cfg/projects/-w-big/b2.jsonl'), custom('Early name') + filler(4 * MB));
+const label = execFileSync('node', ['--input-type=module', '-e', `import { chatLabel } from ${JSON.stringify(join(ROOT, 'mcp/claude-hook.mjs'))}; process.stdout.write(chatLabel({ CLAUDE_PROJECT_DIR: '/w/big', CLAUDE_CODE_SESSION_ID: 'b2', CLAUDE_CONFIG_DIR: ${JSON.stringify(join(HOME, 'cfg'))} }, ${JSON.stringify(HOME)}));`], { env, encoding: 'utf8' });
+check(label === 'Early name', `a card's chat label keeps a name older than the tail (${label})`);
+// A tool call opens no transcript at all.
+const call = probe('claude', { session_id: 'b2', transcript_path: HUGE, hook_event_name: 'PreToolUse', tool_name: 'Read', tool_input: { file_path: '/w/a.md' } });
+check(call.bytes === 0 && call.s?.name === 'Early name' && call.s.doing === 'Reading a.md', `PreToolUse reads no transcript and keeps the name (${call.bytes} bytes)`);
+
 mcp(['claude-hook'], { session_id: 'old1', cwd: '/w/z', hook_event_name: 'Stop' });
 check(session('old1')?.tool === 'claude', 'claude-hook alias still writes a Claude session');
 mcp(['agent-hook', 'codex'], { session_id: 'c1', hook_event_name: 'SessionEnd' });

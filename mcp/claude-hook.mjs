@@ -108,21 +108,33 @@ export const keyOf = (tool, sid) => (tool === 'claude' ? sid : `${tool}-${sid}`)
 // Harness-injected turns (<task-notification>, <system-reminder> ...) arrive as prompts; show only the person's words.
 const userText = (p) => String(p || '').replace(/<([a-z][\w-]*)[^>]*>[\s\S]*?<\/\1>/gi, '').trim();
 
+// Hooks run on every event, often several at once, so they never read a whole transcript: its last 256 KB, then 1 MB.
+const TAILS = [256 << 10, 1 << 20];
+
+// The last title of one kind in transcript text, or ''.
+function lastTitle(t, type, key) {
+  const i = t.lastIndexOf(`"type":"${type}"`);
+  if (i < 0) return '';
+  const end = t.indexOf('\n', i);
+  try { return String(JSON.parse(t.slice(t.lastIndexOf('\n', i) + 1, end < 0 ? t.length : end))[key] || '').replace(/\s+/g, ' ').trim().slice(0, 80); } catch { return ''; }
+}
+
 // Claude Code's /rename (or --name) appends {"type":"custom-title","customTitle":...} to the transcript, and the name it
 // gives a chat by itself is {"type":"ai-title","aiTitle":...}. The last of each counts; a /rename beats its own.
-function customTitle(file) {
+// prev: the session as last saved. Its name stays when the tail has none; auto marks a name Claude Code gave by itself,
+// since any other may be a /rename from before the tail.
+function titled(file, prev = {}) {
+  const kept = { name: prev.name || '', auto: !!prev.auto };
+  let own = '', whole = false;
   try {
-    const t = readFileSync(file, 'utf8');
-    for (const [type, key] of [['custom-title', 'customTitle'], ['ai-title', 'aiTitle']]) {
-      const i = t.lastIndexOf(`"type":"${type}"`);
-      if (i < 0) continue;
-      const end = t.indexOf('\n', i);
-      let name = '';
-      try { name = String(JSON.parse(t.slice(t.lastIndexOf('\n', i) + 1, end < 0 ? t.length : end))[key] || '').replace(/\s+/g, ' ').trim(); } catch {}
-      if (name) return name.slice(0, 80);
+    for (const max of TAILS) {
+      const t = tail(file, max), name = lastTitle(t, 'custom-title', 'customTitle');
+      if (name) return { name, auto: false };
+      own = lastTitle(t, 'ai-title', 'aiTitle');
+      if ((whole = statSync(file).size <= max)) break;
     }
-  } catch {}
-  return '';
+  } catch { return kept; }
+  return own && (whole || !kept.name || kept.auto || own === kept.name) ? { name: own, auto: true } : kept;
 }
 
 // Prose for one line: no code, markdown or links.
@@ -132,12 +144,15 @@ export const plain = (t) => String(t || '').replace(/```[\s\S]*?(```|$)/g, ' ').
 // The last thing the agent said (Claude Code transcript), preferring its last question.
 function lastSaid(file, question = true) {
   try {
-    const lines = readFileSync(file, 'utf8').slice(-262144).split('\n');
-    for (let i = lines.length - 1; i >= 0; i--) {
-      let m; try { m = JSON.parse(lines[i]); } catch { continue; }
-      if (m.type !== 'assistant') continue;
-      const c = m.message?.content, text = plain(typeof c === 'string' ? c : (c || []).filter((b) => b.type === 'text').map((b) => b.text).join(' '));
-      if (text) return !question ? text : text.split(/(?<=[.!?])\s+/).filter((x) => x.endsWith('?')).pop() || text;
+    for (const max of TAILS) {
+      const lines = tail(file, max).split('\n');
+      for (let i = lines.length - 1; i >= 0; i--) {
+        let m; try { m = JSON.parse(lines[i]); } catch { continue; }
+        if (m?.type !== 'assistant') continue;
+        const c = m.message?.content, text = plain(typeof c === 'string' ? c : (c || []).filter((b) => b.type === 'text').map((b) => b.text).join(' '));
+        if (text) return !question ? text : text.split(/(?<=[.!?])\s+/).filter((x) => x.endsWith('?')).pop() || text;
+      }
+      if (statSync(file).size <= max) break;
     }
   } catch {}
   return '';
@@ -157,7 +172,9 @@ function asking(tool, input = {}) {
 export function chatLabel(env = process.env, home = homedir()) {
   const dir = env.CLAUDE_PROJECT_DIR || env.PWD || process.cwd(), sid = env.CLAUDE_CODE_SESSION_ID || '';
   const folder = dir.split(/[\\/]/).filter(Boolean).pop() || '';
-  const title = sid && customTitle(join(env.CLAUDE_CONFIG_DIR || join(home, '.claude'), 'projects', dir.replace(/[^A-Za-z0-9]/g, '-'), sid + '.jsonl'));
+  let prev;  // The hook's saved name, for a title older than the tail.
+  if (/^[\w-]+$/.test(sid)) try { prev = JSON.parse(readFileSync(join(DIR, sid + '.json'), 'utf8')); } catch {}
+  const title = sid && titled(join(env.CLAUDE_CONFIG_DIR || join(home, '.claude'), 'projects', dir.replace(/[^A-Za-z0-9]/g, '-'), sid + '.jsonl'), prev || {}).name;
   return title || [folder, sid.slice(0, 8)].filter(Boolean).join(' · ');
 }
 
@@ -166,7 +183,9 @@ export function update(prev, ev, now, tool = 'claude') {
   const s = { ...prev, id: keyOf(tool, ev.session_id), sid: ev.session_id, tool, cwd: ev.cwd || prev.cwd || '', updated: now };
   if (ev.hook_event_name === 'UserPromptSubmit') s.first ||= short(userText(ev.prompt), 60);
   // OpenCode's plugin sends the session's own title.
-  s.name = (tool === 'opencode' && ev.title) || (ev.transcript_path && customTitle(ev.transcript_path)) || prev.name || '';
+  s.name = (tool === 'opencode' && ev.title) || prev.name || '';
+  // A tool call never changes the name, and fires far too often to read the transcript for it.
+  if (ev.transcript_path && ev.hook_event_name !== 'PreToolUse') Object.assign(s, titled(ev.transcript_path, prev));
   s.project = s.name || (isScratch(s.cwd) ? scratchName(s.first) : basename(s.cwd || '') || TOOLS[tool]?.name || tool);
   s.started ||= now;
   switch (ev.hook_event_name) {
