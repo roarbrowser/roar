@@ -1026,5 +1026,15 @@ On the Mac, extensions can now connect to desktop apps that were set up for Chro
       <description><![CDATA[Open two links side by side: ⌥⌘-click one link and then another, or right-click the first, choose Open Side by Side with… and right-click the second.]]></description>
       <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.51.0/Roar-1.51.0.dmg" type="application/octet-stream" sparkle:edSignature="P9UQGdhaSokaoYIqWphgeL+TufsiUMeCfts0ScxPlWcMYCocvASs+dSF35b3SV8/gGIGxqgLIQ4nQzuBVqmGCg==" length="217527341"/>
     </item>
+    <item>
+      <title>1.51.1</title>
+      <pubDate>Thu, 31 Dec 2026 02:44:47 +0000</pubDate>
+      <sparkle:channel>beta</sparkle:channel>
+      <sparkle:version>15101</sparkle:version>
+      <sparkle:shortVersionString>1.51.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Agent sessions no longer use large amounts of memory when their history gets very long.]]></description>
+      <enclosure url="https://github.com/roarbrowser/roar/releases/download/v1.51.1/Roar-1.51.1.dmg" type="application/octet-stream" sparkle:edSignature="XnT9fytrShaheHlsDGqcrq0Kkr16So9G7I/2gAamMj8q72oHvaAJ85xWAxp0By4TL+uIkFwSi+m/A7r/J7YlBA==" length="217527733"/>
+    </item>
   </channel>
 </rss>
